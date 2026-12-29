@@ -1,0 +1,171 @@
+const { chromium } = require("playwright-core");
+const server = require("./serve");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+async function main() {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  server.listen(0, "127.0.0.1");
+  const page = await browser.newPage({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const errors = [];
+  page.on("pageerror", (err) => {
+    errors.push(err.message);
+    console.log(err.message);
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error") console.log(msg.text().slice(0, 300));
+  });
+  page.setDefaultTimeout(6000);
+  const click = (t) =>
+    page
+      .getByText(t, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  const fill = (t, v) =>
+    page
+      .getByLabel(t, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .fill(v);
+  const expect = (t) =>
+    page
+      .getByText(t, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+  const screenshot = (name) =>
+    page.screenshot({ path: "screenshots/" + name + ".png" });
+  fs.mkdirSync("screenshots", { recursive: true });
+  try {
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    await expect("DASHBOARD");
+    await screenshot("start");
+    await click("Set up my plan");
+    await click("Gain");
+    await fill("Starting weight (kg)", "80");
+    await fill("Height (cm)", "180");
+    await fill("Age in years", "30");
+    await click("I am 18+ and these exclusions do not apply");
+    await click("Next");
+    await fill("Target weight (kg)", "85");
+    await click("Next");
+    await click("Save program");
+    await expect("STRATEGY");
+    await screenshot("strategy");
+    await click("Food Log");
+    await click("New Food");
+    await fill("Name", "Test oats");
+    await click("Next");
+    await click("Next");
+    for (const [k, x] of [
+      ["Energy (kcal)", "161"],
+      ["Protein (g)", "10"],
+      ["Fat (g)", "5"],
+      ["Carbs (g)", "40"],
+    ])
+      await fill(k, x);
+    await click("Create & Add");
+    await expect("Your plate");
+    await page
+      .getByText(/^Log Foods/)
+      .first()
+      .click();
+    await click("Finish day");
+    await screenshot("log");
+    await page.reload();
+    await expect("DASHBOARD");
+    await screenshot("dashboard");
+    await click("Food Log");
+    await expect("Test oats");
+    await expect("Reopen");
+    await click("Strategy");
+    await click("Weekly check-in");
+    await expect("Holding");
+    await page.getByLabel("Back", { exact: true }).first().click();
+    await click("More");
+    await expect("Data management");
+    await click("My food library");
+    await click("New Recipe");
+    await fill("Name", "Oat bowl");
+    await fill("Servings", "2");
+    await fill("Cooked grams (optional)", "350");
+    await click("+ Add ingredient");
+    await click("Portion");
+    await fill("Quantity", "200");
+    await click("Use ingredient");
+    await click("Create & Add");
+    await click("+ Add another food");
+    await click("Test oats");
+    await fill("Quantity", "50");
+    await click("Add to plate");
+    await page
+      .getByText(/^Log Foods/)
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect("Oat bowl");
+    await expect("402.5");
+    await click("Dashboard");
+    await click("Weigh in");
+    await fill("Scale weight (kg)", "80.2");
+    await click("Save weight");
+    await expect("80.2 kg");
+    await click("More");
+    const waiting = page.waitForEvent("download");
+    await click("Export backup");
+    const download = await waiting;
+    const snapshot = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.equal(snapshot.foods.length, 2);
+    const { range, shift, today } = require("../core/dates");
+    const d = today();
+    assert.equal(snapshot.days[d].weight, 80.2);
+    assert.equal(snapshot.days[d].items.length, 3);
+    snapshot.plans[0].start = shift(d, -30);
+    for (const k of range(shift(d, -1), 21))
+      snapshot.days[k] = {
+        weight: 80,
+        items: [],
+        override: { kcal: 2500, protein: 140, fat: 80, carbs: 300 },
+        status: "complete",
+      };
+    const chooser = page.waitForEvent("filechooser");
+    await click("Restore backup");
+    await (
+      await chooser
+    ).setFiles({
+      name: "test.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(snapshot)),
+    });
+    await click("Confirm");
+    await click("Strategy");
+    await click("Weekly check-in");
+    await expect("Ready to review");
+    await screenshot("checkin");
+    await click("Accept targets");
+    await click("Confirm");
+    await click("Weekly check-in");
+    await expect("Holding");
+    await page.reload();
+    await click("Strategy");
+    await click("Weekly check-in");
+    await expect("Holding");
+    assert.deepEqual(errors, []);
+    console.log("Browser smoke passed");
+  } catch (e) {
+    console.log((await page.locator("body").innerText()).slice(-800));
+    await screenshot("failure");
+    throw e;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

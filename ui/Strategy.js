@@ -1,0 +1,570 @@
+import React, { useState } from "react";
+import { View } from "react-native";
+import Target from "lucide-react-native/icons/goal";
+import Activity from "lucide-react-native/icons/activity";
+import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
+import {
+  Page,
+  C,
+  Tap,
+  Btn,
+  Card,
+  T,
+  H,
+  Hint,
+  Fill,
+  Row,
+  Menu,
+  Macros,
+  Field,
+  Seg,
+  Bar,
+  Ring,
+  fmt,
+  round,
+  useApp,
+} from "./kit";
+import { shift, label, distance, week, range } from "../core/dates";
+import {
+  startBurn,
+  pace,
+  budget,
+  eta,
+  trend,
+  review,
+  daily,
+  macroTargets,
+} from "../core/coach";
+import { number } from "../core/food";
+const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
+function Program({ p }) {
+  return (
+    <Row gap={5}>
+      {week(p.start).map((d, i) => {
+        const m = daily(p, d);
+        return (
+          <Fill key={d} style={{ gap: 4, alignItems: "center" }}>
+            <View
+              style={{
+                backgroundColor: C.blue,
+                borderRadius: 16,
+                width: "100%",
+                paddingVertical: 5,
+              }}
+            >
+              <T size={11} color={C.bg} style={{ textAlign: "center" }} bold>
+                {m.kcal}
+              </T>
+            </View>
+            <View style={{ width: "100%", height: 154, gap: 3 }}>
+              {[
+                [m.protein, C.red, "P", 4],
+                [m.fat, C.yellow, "F", 9],
+                [m.carbs, C.green, "C", 4],
+              ].map(([v, color, k, mul]) => (
+                <View
+                  key={k}
+                  style={{
+                    backgroundColor: color,
+                    flex: v * mul,
+                    minHeight: 23,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    borderRadius: 5,
+                  }}
+                >
+                  <T size={10} color={C.bg} bold>
+                    {v}
+                    {k}
+                  </T>
+                </View>
+              ))}
+            </View>
+            <Hint>{weekdays[i]}</Hint>
+          </Fill>
+        );
+      })}
+    </Row>
+  );
+}
+export function Strategy() {
+  const { plan: p, data, open, today } = useApp();
+  const kg = trend(data.days, today, 1)[0].value || p?.weight;
+  const wait = p
+    ? Math.max(
+        0,
+        7 - distance(p.start, today),
+        7 - distance(data.reviews.at(-1)?.date || p.start, today),
+      )
+    : 7;
+  const days = p ? eta(kg, p) : null;
+  return (
+    <Page title="STRATEGY">
+      <Card>
+        <Ring size={152} value={(7 - wait) / 7}>
+          <T bold size={24}>
+            {p ? (wait ? wait + " DAYS" : "REVIEW") : "START"}
+          </T>
+          <Hint>{p ? "weekly check-in" : "your plan"}</Hint>
+        </Ring>
+        <Btn primary onPress={() => open(p ? "Review" : "Goal")}>
+          {p ? "Weekly check-in" : "Set up my plan"}
+        </Btn>
+      </Card>
+      {p && (
+        <>
+          <H>In progress</H>
+          <Card>
+            <T bold size={17}>
+              Weekly program
+            </T>
+            <Hint>
+              {label(p.start, true)} – Now · {p.kcal * 7} kcal / week
+            </Hint>
+            <Program p={p} />
+            <Btn onPress={() => open("Goal", { edit: true })}>Edit program</Btn>
+          </Card>
+          <Card>
+            <T bold size={17}>
+              {p.mode} weight
+            </T>
+            <Row>
+              <Fill>
+                <Hint>Goal weight</Hint>
+                <T bold size={20}>
+                  {fmt(p.target, data.lbs)}
+                </T>
+              </Fill>
+              <Fill>
+                <Hint>Weekly pace</Hint>
+                <T bold size={20}>
+                  {p.mode === "Maintain" ? "Maintain" : p.rate + "%"}
+                </T>
+              </Fill>
+              <Fill>
+                <Hint>Per week</Hint>
+                <T bold size={17}>
+                  {fmt(pace(kg, p), data.lbs)}
+                </T>
+              </Fill>
+            </Row>
+            <Hint>
+              {days == null
+                ? "Maintenance band · ±0.7 kg"
+                : days === 0
+                  ? "Goal reached · review your plan"
+                  : "At planned pace · " + label(shift(today, days), true)}
+            </Hint>
+            <Bar
+              value={
+                p.target === p.weight
+                  ? 1
+                  : (kg - p.weight) / (p.target - p.weight)
+              }
+              color={C.green}
+            />
+            <Btn onPress={() => open("Goal")}>New goal</Btn>
+          </Card>
+          <H>Program history</H>
+          {[...data.plans].reverse().map((x, i) => (
+            <Card key={i}>
+              <T bold>
+                {x.mode} · {fmt(x.target, data.lbs)} · {x.kcal} kcal/day
+              </T>
+              <Hint>
+                {label(x.start, true)} · {x.source || "Set manually"}
+              </Hint>
+            </Card>
+          ))}
+        </>
+      )}
+    </Page>
+  );
+}
+export function Goal({ edit }) {
+  const { data, plan, today, change, home } = useApp();
+  const w = trend(data.days, today, 1)[0].value || plan?.weight;
+  const [step, next] = useState(edit ? 1 : 0);
+  const [form, set] = useState({
+    mode: plan?.mode || "Maintain",
+    weight: w ? round(w) : "",
+    age: plan?.age || "",
+    height: plan?.height || "",
+    sex: plan?.sex || "Female",
+    activity: plan?.activity || 1.4,
+    manual: plan?.manual || "",
+    target: plan?.target || "",
+    rate: plan?.rate || 0.25,
+    protein: plan?.protein || "",
+    split: plan?.split || 60,
+    custom: edit ? plan.kcal : "",
+    extra: edit ? plan.offsets[5] : 0,
+    method: plan?.static ? "Static" : "Adaptive",
+    eligible: !!plan,
+  });
+  const update = (k, v) => set((f) => ({ ...f, [k]: v }));
+  const field = (k, title, placeholder) => (
+    <Field
+      title={title}
+      placeholder={placeholder}
+      value={form[k]}
+      num
+      set={(v) => update(k, v)}
+    />
+  );
+  function make() {
+    if (!form.eligible)
+      throw Error("Confirm eligibility before using coaching.");
+    const weight = number(form.weight, 35, 300),
+      age = number(form.age, 18, 100),
+      height = number(form.height, 120, 230);
+    const { mode, sex, activity } = form;
+    const manual = form.manual ? number(form.manual, 1200, 6000) : null;
+    const burn = startBurn({ weight, age, height, sex, activity, manual });
+    const target =
+      mode === "Maintain"
+        ? number(form.target || weight, 35, 300)
+        : number(form.target, 35, 300);
+    if (
+      (mode === "Gain" && target <= weight) ||
+      (mode === "Lose" && target >= weight)
+    )
+      throw Error("Check that your target matches the goal direction.");
+    if (Math.min(target, weight) / (height / 100) ** 2 < 18.5)
+      throw Error(
+        "Coaching unavailable for this weight and height. Seek individual guidance.",
+      );
+    const rate =
+      mode === "Maintain"
+        ? 0
+        : number(form.rate, 0.05, mode === "Gain" ? 0.5 : 0.75);
+    const kcal = form.custom
+      ? number(form.custom, 1500, 5000)
+      : budget(burn, weight, { target, mode, rate });
+    const protein = Math.round(
+      form.protein ? number(form.protein, 1, 400) : weight * 1.6,
+    );
+    const split = number(form.split, 20, 75);
+    const bonus = number(form.extra || 0, 0, 1000);
+    if (!Number.isInteger(bonus) || bonus % 5 !== 0)
+      throw Error("Use a weekend increase in multiples of 5.");
+    const offsets = [
+      (-2 * bonus) / 5,
+      (-2 * bonus) / 5,
+      (-2 * bonus) / 5,
+      (-2 * bonus) / 5,
+      (-2 * bonus) / 5,
+      bonus,
+      bonus,
+    ];
+    if (
+      kcal - (bonus * 2) / 5 < 1500 ||
+      kcal + bonus > 5000 ||
+      protein * 4 > (kcal - (bonus * 2) / 5) * 0.45
+    )
+      throw Error(
+        "Outside preview limits. Check your energy, protein and weekend settings.",
+      );
+    return {
+      start: today,
+      mode,
+      weight,
+      age,
+      height,
+      sex,
+      activity,
+      manual,
+      burn,
+      target,
+      rate,
+      kcal: Math.round(kcal),
+      protein,
+      split,
+      offsets,
+      static: form.method === "Static",
+      source: edit ? "Program edit" : "New goal",
+    };
+  }
+  let result = null;
+  try {
+    result = make();
+  } catch {}
+  function proceed() {
+    if (step === 0) {
+      number(form.weight, 35, 300);
+      number(form.age, 18, 100);
+      number(form.height, 120, 230);
+      if (!form.eligible) throw Error("Confirm eligibility to continue.");
+      next(1);
+      return;
+    }
+    const p = make();
+    if (step === 1) {
+      next(2);
+      return;
+    }
+    const days = { ...data.days };
+    if (!days[today]?.weight && !w)
+      days[today] = { items: [], ...days[today], weight: p.weight };
+    change({ plans: [...data.plans, p], days });
+    home(2);
+  }
+  const days = result ? eta(result.weight, result) : null;
+  return (
+    <Page
+      key={step}
+      back={step ? () => next(step - 1) : true}
+      title={edit ? "Edit program" : "Set your goal"}
+      footer={
+        <Btn primary onPress={proceed}>
+          {step === 2 ? "Save program" : "Next"}
+        </Btn>
+      }
+    >
+      <Bar color={C.green} value={(step + 1) / 3} />
+      {step === 0 && (
+        <>
+          <H>What is your goal?</H>
+          <Seg
+            options={["Lose", "Maintain", "Gain"]}
+            value={form.mode}
+            set={(v) => {
+              update("mode", v);
+              update("target", "");
+            }}
+          />
+          <Card>
+            {field("weight", "Starting weight (kg)")}
+            {field("height", "Height (cm)")}
+            {field("age", "Age in years")}
+            <Hint>Sex coefficient for the initial estimate</Hint>
+            <Seg
+              options={["Female", "Male"]}
+              value={form.sex}
+              set={(v) => update("sex", v)}
+            />
+          </Card>
+          <H>Usual activity</H>
+          <Seg
+            options={["Low", "Light", "Active", "High"]}
+            value={
+              ["Low", "Light", "Active", "High"][
+                [1.2, 1.4, 1.6, 1.8].indexOf(form.activity)
+              ]
+            }
+            set={(v) =>
+              update(
+                "activity",
+                [1.2, 1.4, 1.6, 1.8][
+                  ["Low", "Light", "Active", "High"].indexOf(v)
+                ],
+              )
+            }
+          />
+          <Hint>
+            Experimental estimates for adults only. Avoid automated coaching
+            during pregnancy, breastfeeding, eating disorder recovery or
+            medically managed diets. Ask a qualified clinician for individual
+            guidance.
+          </Hint>
+          <Btn
+            primary={form.eligible}
+            onPress={() => update("eligible", !form.eligible)}
+          >
+            {form.eligible
+              ? "✓ Eligible for this preview"
+              : "I am 18+ and these exclusions do not apply"}
+          </Btn>
+        </>
+      )}
+      {step === 1 && (
+        <>
+          <H>{form.mode} weight</H>
+          {field(
+            "target",
+            "Target weight (kg)",
+            form.mode === "Maintain" ? String(form.weight) : "",
+          )}
+          {form.mode !== "Maintain" &&
+            field("rate", "Weekly pace (% body weight)")}
+          {result && (
+            <Card>
+              <Hint>Daily budget · initial estimate</Hint>
+              <T bold color={C.green} size={28}>
+                {result.kcal} kcal
+              </T>
+              <Hint>
+                {days == null
+                  ? "Maintenance band · ±0.7 kg"
+                  : Math.round(pace(result.weight, result) * 100) / 100 +
+                    " kg / week · projected " +
+                    label(shift(today, days), true)}
+              </Hint>
+            </Card>
+          )}
+          <Seg
+            options={["Adaptive", "Static"]}
+            value={form.method}
+            set={(v) => update("method", v)}
+          />
+          <Hint>
+            Adaptive offers weekly proposals. Static holds your budget. Blank
+            expenditure uses the Mifflin–St Jeor estimate and selected activity.
+          </Hint>
+          {field("manual", "Starting expenditure (optional kcal/day)")}
+          {field("custom", "Budget override (optional kcal/day)")}
+          {field(
+            "protein",
+            "Protein (g/day)",
+            Math.round(Number(form.weight) * 1.6) + "",
+          )}
+          {field("split", "Carb share of remaining energy (%)")}
+          {field("extra", "Extra kcal per weekend day")}
+          <Hint>
+            Weekend increases are balanced across Monday to Friday. These are
+            experimental planning settings.
+          </Hint>
+        </>
+      )}
+      {step === 2 && result && (
+        <>
+          <H>Review your plan</H>
+          <Card>
+            <T bold size={22}>
+              {result.mode} · {result.target} kg
+            </T>
+            <T>
+              {result.rate}% per week · {result.kcal} kcal daily average
+            </T>
+            <Hint>
+              Estimated expenditure {result.burn} kcal · {form.method}
+            </Hint>
+            <Program p={result} />
+          </Card>
+          <Hint>
+            This replaces your active program from today. Weekly recommendations
+            always require your decision.
+          </Hint>
+        </>
+      )}
+    </Page>
+  );
+}
+export function Review() {
+  const { data, plan, today, change, close, open, confirm } = useApp();
+  const r = review(data, today);
+  function decide(accept) {
+    const after = accept ? r.next : plan.kcal;
+    const entry = {
+      date: today,
+      before: plan.kcal,
+      after,
+      accepted: accept,
+      evidence: r,
+    };
+    change({
+      reviews: [...data.reviews, entry],
+      plans: accept
+        ? [
+            ...data.plans,
+            {
+              ...plan,
+              start: today,
+              kcal: after,
+              burn: Math.round(r.burn),
+              source: "Weekly review",
+            },
+          ]
+        : data.plans,
+    });
+    close();
+  }
+  return (
+    <Page back title="Weekly check-in">
+      <Card>
+        <Hint>Last 21 days · through yesterday</Hint>
+        <T bold size={24}>
+          {r.reason ? "Holding" : "Ready to review"}
+        </T>
+        <Hint>
+          {r.reason || "Compare your recent pace and intake with your plan."}
+        </Hint>
+        {r.weeks.map((w, i) => (
+          <Row key={i}>
+            <Fill>
+              <T>Week {i + 1}</T>
+            </Fill>
+            <Hint>
+              {w.count} weights · {w.foodCount} food days
+            </Hint>
+          </Row>
+        ))}
+      </Card>
+      {!!r.average && (
+        <Card>
+          <T bold>Average intake · {Math.round(r.average)} kcal</T>
+          <T>Observed pace · {Math.round(r.rate * 100) / 100} kg/week</T>
+          {!r.reason && (
+            <>
+              <T>Planned pace · {Math.round(r.desired * 100) / 100} kg/week</T>
+              <T>Estimated expenditure · {Math.round(r.burn)} kcal</T>
+            </>
+          )}
+        </Card>
+      )}
+      {!plan && (
+        <Btn primary onPress={() => open("Goal")}>
+          Set up a goal
+        </Btn>
+      )}
+      {!r.reason && (
+        <>
+          <Card>
+            <Hint>Daily average · current → proposed</Hint>
+            <T size={26} bold>
+              {plan.kcal} → {r.next} kcal
+            </T>
+            <Hint>
+              {r.next * 7} kcal per week · {r.delta > 0 ? "+" : ""}
+              {r.delta} kcal/day. Based on reported intake and the change in
+              weekly median weight. Changes are damped and capped at 100
+              kcal/day.
+            </Hint>
+            <Macros values={macroTargets(r.next, plan)} />
+          </Card>
+          <Hint>
+            Experimental estimate. Review with care. Decisions apply from today
+            and remain in history.
+          </Hint>
+          <Btn
+            primary
+            onPress={() =>
+              confirm("Apply this proposed program today?", () => decide(true))
+            }
+          >
+            Accept targets
+          </Btn>
+          <Btn
+            onPress={() =>
+              confirm("Keep this budget for another week?", () => decide(false))
+            }
+          >
+            Keep current
+          </Btn>
+        </>
+      )}
+      <H>Past decisions</H>
+      {!data.reviews.length && <Hint>No reviews yet</Hint>}
+      {[...data.reviews].reverse().map((x) => (
+        <Card key={x.date}>
+          <T bold>
+            {label(x.date, true)} · {x.accepted ? "Accepted" : "Kept current"}
+          </T>
+          <Hint>
+            {x.before} → {x.after} kcal/day
+          </Hint>
+        </Card>
+      ))}
+    </Page>
+  );
+}

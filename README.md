@@ -1,0 +1,70 @@
+# Pace Nutrition
+
+A JavaScript learning project and personal nutrition tracker for Android. Built with React Native, Expo Router, Zustand, SQLite and SVG charts. The web build is a separate local preview. Use test data until native and coaching validation is complete.
+
+## Try it
+
+The workspace already has dependencies and an exported preview. Run these commands in PowerShell from the project directory.
+
+```powershell
+npm.cmd run serve
+```
+
+Open [the local preview](http://127.0.0.1:8091). Stop the server with Ctrl+C. If the server is already running, open the link directly. For live editing, use `npm.cmd run web`. Each browser origin has separate data. The preview never syncs to Android.
+
+For a fresh checkout use Node 24 or newer and `npm.cmd ci`. The lockfile pins versions. This project was tested locally with Node 26. The dependency overrides resolve transitive advisories. Recheck them on upgrades.
+
+| Command | Purpose |
+|---|---|
+| `npm.cmd test` | Calculation, calendar, backup and SQLite adapter tests |
+| `npm.cmd run preview -- --output-dir dist-web` | Refresh the static web preview after source changes |
+| `npm.cmd run smoke` | Test the exported preview using local Chrome, synthetic data and a disposable browser profile |
+| `npm.cmd run bundle -- --output-dir dist-android` | Produce the Android JavaScript and assets. This export alone cannot be installed. |
+| `npm.cmd start` | Start Expo for a compatible development client |
+| `npm.cmd run android` | Generate native files if needed, compile and launch with a configured Android SDK, compatible JDK and connected device or emulator |
+
+### Android packaging
+
+- [Local Expo Android setup](https://docs.expo.dev/get-started/set-up-your-environment/) is needed for native compilation on this PC. The workspace check found Java but no Android SDK or adb.
+- For the [Android preview workflow](.github/workflows/android.yml), open Actions → Android personal preview → Run workflow on main. Download the pace-personal-preview artifact from a successful run and unzip the APK. This uses development signing for personal testing. Use a stable private key before distributing any build.
+- [EAS profiles](eas.json) describe an internal APK and a production bundle. An Expo account, project configuration and signing credentials are needed before using that optional service. The production profile is configuration only.
+- The app name and Android identifier are working choices. Keep the identifier and signing key stable for upgrades. Run a real upgrade test with a backup before using the app as your only log.
+
+## First session
+
+1. Set a plan on Dashboard. Starting weight and height use kg and cm. A starting estimate can be overridden. The initial screen is intentionally empty.
+2. Use **Weigh in** each day. Previous readings can be corrected or removed. More lets you display weights in pounds.
+3. Choose **Food Log → New Food**, enter one label and select **Create & Add**. Add another food or adjust the portion on the plate. **Log Foods** commits the entries. An uncommitted plate lives in memory.
+4. Tap **Finish day** when the food log is complete. Adding or changing entries reopens that day. **Edit day** supports notes, jumping to a date, a total override, or an explicit fast. A blank day stays missing.
+5. Choose **Strategy → Weekly check-in**. Proposals can be accepted or declined. You can continue tracking without changing the budget.
+6. Export a backup from More before clearing data or changing devices. A backup is unencrypted JSON containing health data. Only restore trusted backups. The local app has no cloud recovery. Web storage is restricted to the current browser and origin.
+
+## Learn the code in this order
+
+| File | What to trace |
+|---|---|
+| [core/food.js](core/food.js) | Functions, objects, arrays and scaling. Follow 1 serving through portion, sum and intake. |
+| [core/dates.js](core/dates.js) | Local calendar keys, week boundaries and UTC date math. |
+| [core/coach.js](core/coach.js) | Goal pace, projected date, daily targets, weight smoothing, data gates and weekly review. |
+| [tests/core.test.js](tests/core.test.js) | Change one hypothetical input and predict the output before running Jest. |
+| [storage/store.js](storage/store.js) | Zustand actions, immutable changes and saving before updating the screen. |
+| [storage/db.js](storage/db.js) · [storage/db.web.js](storage/db.web.js) | Platform-specific adapters. Android stores changed day records and collections in SQLite transactions. |
+| [app/index.js](app/index.js) | Navigation, state, prompts and the temporary plate. |
+| [ui/kit.js](ui/kit.js) | React props, visual tokens, charts and reusable controls. |
+| [Dashboard](ui/Dashboard.js) · [Food](ui/Food.js) · [Strategy](ui/Strategy.js) | Form state, event handlers and how each feature uses the shared functions. |
+
+To add a nutrient, extend the group in Food.js, keep its unit explicit, then add portion and backup tests. To change a coaching rule, write the failing history case first and update the pure function. For a schema change add a migration before validation in both storage adapters. Keep immutable portions and accepted plan history intact.
+
+## Coaching model and limits
+
+This build implements an independent preview. See [coach.js](core/coach.js) and the [calculation tests](tests/core.test.js) for the current behavior.
+
+- The initial estimate uses the [Mifflin–St Jeor resting-energy equation](https://pubmed.ncbi.nlm.nih.gov/2305711/) with approximate activity multipliers or a manual expenditure value. Pace is a signed weekly percentage. The projected date assumes the selected pace continues. A capped budget or manual override can make that date unrealistic.
+- The visible trend is the trailing seven-day median of available measurements. The review compares first and last weekly medians using the dates of available observations. It estimates burn from the mean of three weekly intake averages less estimated stored energy change. The fixed 7,700 kcal/kg conversion is a simplification, especially during gain, fluid shifts and recomposition.
+- Every seven-day block in the prior 21 days needs at least three weigh-ins and five confirmed nutrition days. The current day and future plans are excluded. Insufficient or unstable evidence holds the plan. The limits are conservative product choices, not medically established thresholds.
+- For eligible reviews the engine proposes half the difference from a recalculated budget, with a 40 kcal deadband and a 100 kcal/day cap per review. Static mode holds the plan. Adjustments are applied only on explicit acceptance. A decision blocks another for seven days.
+- Projections and calorie targets have no clinical or individual accuracy validation. Avoid using the coaching preview for minors, pregnancy, breastfeeding, eating disorder recovery or prescribed diets. See [NIDDK's planner scope](https://www.niddk.nih.gov/bwp). Obtain qualified professional guidance before relying on targets.
+
+## Release status
+
+The current scope covers core personal logging, an original dark UI and a testable coaching prototype. Additional work includes physical Android QA, accessibility and performance testing, native camera and backup round trips, validated dietary safety limits, release signing and release assets. Health Connect, AI and label recognition, public food search, full customization, widgets and photo tracking are outside this build. See [the plan](PLAN.md) and [browser tests](scripts/smoke.js).

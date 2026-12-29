@@ -1,0 +1,16 @@
+node_modules/
+.npm-cache/
+.expo/
+dist*/
+android/
+ios/
+screenshots/
+*.md
+*.tgz
+*.log
+*.local
+*.jks
+*.keystore
+.env*
+.git/
+.github/
