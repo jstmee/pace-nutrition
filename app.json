@@ -17,6 +17,7 @@
       ]
     },
     "plugins": [
+      "./modules/pace-health/app.plugin.js",
       "expo-router",
       "expo-sqlite",
       [
