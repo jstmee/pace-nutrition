@@ -165,8 +165,11 @@ export default function Home() {
   }
   useEffect(() => {
     store.init();
-    return watchWeights();
   }, []);
+  const loaded = !!data;
+  useEffect(() => {
+    if (loaded) return watchWeights();
+  }, [loaded]);
   useEffect(() => {
     const update = () => {
       const next = localDay();

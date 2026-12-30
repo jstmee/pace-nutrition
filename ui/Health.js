@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
-import {
-  healthBridge as bridge,
-  autoSync,
-  useSyncState,
-} from "../storage/autoSync";
+import { getHealthBridge, autoSync, useSyncState } from "../storage/autoSync";
 import Scale from "lucide-react-native/icons/scale";
 import { Btn, Card, Hint, Menu, Page, T, useApp } from "./kit";
 import { useStore } from "../storage/store";
@@ -25,6 +21,7 @@ export function HealthMenu() {
 }
 
 export function Health() {
+  const bridge = getHealthBridge();
   const { data, change, confirm } = useApp();
   const { mode, checked, notice } = useSyncState();
   const [syncMessage, setSyncMessage] = useState("");

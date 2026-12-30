@@ -7,11 +7,16 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
+import android.content.ComponentName
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -44,6 +49,7 @@ internal suspend fun HealthConnectClient.readPages(interval: TimeRangeFilter, ba
 // manual-entry and deduplication rules as foreground imports before acknowledging.
 internal object WeightSync {
   const val background = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+  private const val jobId = 74023
   private const val name = "pace-weight-sync"
   private fun prefs(context: Context) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
@@ -59,16 +65,21 @@ internal object WeightSync {
   @Synchronized
   fun configure(context: Context, mode: String) {
     require(mode in setOf("off", "foreground", "background"))
+    // Schedule only on opt-in. No work database or startup provider.
+    if (mode == "background") {
+      val scheduler = requireNotNull(context.getSystemService(JobScheduler::class.java))
+      val job = JobInfo.Builder(jobId, ComponentName(context, WeightSyncService::class.java))
+        .setPeriodic(TimeUnit.MINUTES.toMillis(15))
+        .setPersisted(true)
+        .build()
+      check(scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS)
+    }
     val edit = prefs(context).edit()
     if (mode == "off") edit.clear()
     edit.putString("mode", mode).putString("session", UUID.randomUUID().toString()).apply()
-    val manager = WorkManager.getInstance(context)
-    if (mode == "background") {
-      val work = PeriodicWorkRequestBuilder<WeightSyncWorker>(15, TimeUnit.MINUTES)
-        .setInitialDelay(15, TimeUnit.MINUTES).build()
-      manager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, work)
-    } else {
-      manager.cancelUniqueWork(name)
+    if (mode != "background") {
+      // The new session already invalidated in-flight reads.
+      runCatching { context.getSystemService(JobScheduler::class.java)?.cancel(jobId) }
     }
   }
 
@@ -115,24 +126,38 @@ internal object WeightSync {
   }
 }
 
-class WeightSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-  override suspend fun doWork(): Result {
-    val context = applicationContext
-    val session = WeightSync.session(context) ?: return Result.success()
-    return try {
-      if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE)
-        return Result.success()
-      val client = HealthConnectClient.getOrCreate(context)
-      if (WeightSync.access(client) != "ready") return Result.success()
-      val end = Instant.now()
-      val interval = TimeRangeFilter.between(end.minus(30, ChronoUnit.DAYS), end)
-      WeightSync.stage(context, session, client.readPages(interval, 100))
-      Result.success()
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      // The next scheduled run retries. Never launch permission prompts here.
-      Result.success()
+class WeightSyncService : JobService() {
+  private var running: Job? = null
+
+  override fun onStartJob(params: JobParameters): Boolean {
+    running?.cancel()
+    running = CoroutineScope(Dispatchers.Main).launch {
+      try {
+        withContext(Dispatchers.IO) { collectWeights() }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // A later periodic run will retry without launching UI.
+      }
+      jobFinished(params, false)
     }
+    return true
+  }
+
+  override fun onStopJob(params: JobParameters): Boolean {
+    running?.cancel()
+    running = null
+    return false
+  }
+
+  private suspend fun collectWeights() {
+    val context = applicationContext
+    val session = WeightSync.session(context) ?: return
+    if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return
+    val client = HealthConnectClient.getOrCreate(context)
+    if (WeightSync.access(client) != "ready") return
+    val end = Instant.now()
+    val interval = TimeRangeFilter.between(end.minus(30, ChronoUnit.DAYS), end)
+    WeightSync.stage(context, session, client.readPages(interval, 100))
   }
 }

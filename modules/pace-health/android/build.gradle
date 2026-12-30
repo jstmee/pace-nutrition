@@ -6,6 +6,5 @@ group = 'app.pacenutrition.health'
 version = '1.0.0'
 android { namespace 'app.pacenutrition.health' }
 dependencies {
-  implementation 'androidx.work:work-runtime-ktx:2.10.5'
   implementation 'androidx.health.connect:connect-client:1.1.0'
 }
