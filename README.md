@@ -68,3 +68,14 @@ This build implements an independent preview. See [coach.js](core/coach.js) and 
 ## Release status
 
 The current scope covers core personal logging, an original dark UI and a testable coaching prototype. Additional work includes physical Android QA, accessibility and performance testing, native camera and backup round trips, validated dietary safety limits, release signing and release assets. AI and label recognition, public food search, full customization, widgets and photo tracking are outside this build. See [the plan](PLAN.md) and [browser tests](scripts/smoke.js).
+ 
+## Testing with Pace Dev
+
+Run **Android development build** on GitHub Actions once and install its ARM64 APK on your phone. Keep Pace Nutrition installed. The two apps have separate local databases. Use sample data in Pace Dev.
+
+1. Connect the PC and phone to the same trusted Wi-Fi network.
+2. Double-click **Start Pace Dev.cmd** in the project folder, or run `npm run dev`. Keep that terminal open.
+3. Open Pace Dev, select the development server or scan the terminal QR code. If discovery fails, enter the local HTTP address shown by Metro in the app.
+4. Save a JavaScript edit to refresh. Press R in the terminal for a full reload. Press Ctrl+C to stop serving.
+
+Native module, permission, Expo SDK and native configuration changes need another development build. To use changes offline in Pace Nutrition, build the regular **Android personal preview**. Do not distribute the development APK.
