@@ -6,7 +6,7 @@ dist*/
 *.log
 *.apk
 *.aab
-android/
+/android/
 ios/
 .env*
 *.jks

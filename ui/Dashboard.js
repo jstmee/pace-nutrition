@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { HealthMenu } from "./Health";
 import { View, ScrollView } from "react-native";
 import Scale from "lucide-react-native/icons/scale";
 import Activity from "lucide-react-native/icons/activity";
@@ -402,7 +403,7 @@ export function Weight() {
     );
   }
   function commit(weight) {
-    day(d, { weight });
+    day(d, { weight, healthTime: null });
     setDate(d);
     close();
   }
@@ -454,6 +455,7 @@ export function Weight() {
           Delete reading
         </Btn>
       )}
+      <HealthMenu />
       <H>Recent readings</H>
       {Object.keys(data.days)
         .filter((k) => data.days[k].weight)
@@ -465,6 +467,7 @@ export function Weight() {
             <Row>
               <Fill>
                 <T>{label(k, true)}</T>
+                {!!data.days[k].healthTime && <Hint>Health Connect</Hint>}
               </Fill>
               <T bold>{fmt(data.days[k].weight, data.lbs)}</T>
             </Row>
@@ -684,6 +687,7 @@ export function More() {
       </Card>
       <Card>
         <Menu icon={Goal} title="Goal & program" onPress={() => open("Goal")} />
+        <HealthMenu />
         <Menu
           icon={Activity}
           title="Weight history"

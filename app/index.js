@@ -37,7 +37,9 @@ import {
   Scanner,
 } from "../ui/Food";
 import { Strategy, Goal, Review } from "../ui/Strategy";
+import { Health } from "../ui/Health";
 const screens = {
+  Health,
   Energy,
   Weight,
   History,

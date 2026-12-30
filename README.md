@@ -33,7 +33,7 @@ For a fresh checkout use Node 24 or newer and `npm.cmd ci`. The lockfile pins ve
 ## First session
 
 1. Set a plan on Dashboard. Starting weight and height use kg and cm. A starting estimate can be overridden. The initial screen is intentionally empty.
-2. Use **Weigh in** each day. Previous readings can be corrected or removed. More lets you display weights in pounds.
+2. Use **Weigh in** each day. Previous readings can be corrected or removed. More lets you display weights in pounds. On Android, open More → Health Connect → Import weight. Grant read access to Weight. The last 30 days are checked on each tap. The latest valid measurement (20–500 kg) per recorded day is used unless you saved a manual weight. Saving an edit makes that weight manual. Imported readings remain in local storage and exported backups even after access is revoked. Remove imported weights from the same screen. This requires a native Android build.
 3. Choose **Food Log → New Food**, enter one label and select **Create & Add**. Add another food or adjust the portion on the plate. **Log Foods** commits the entries. An uncommitted plate lives in memory.
 4. Tap **Finish day** when the food log is complete. Adding or changing entries reopens that day. **Edit day** supports notes, jumping to a date, a total override, or an explicit fast. A blank day stays missing.
 5. Choose **Strategy → Weekly check-in**. Proposals can be accepted or declined. You can continue tracking without changing the budget.
@@ -67,4 +67,4 @@ This build implements an independent preview. See [coach.js](core/coach.js) and 
 
 ## Release status
 
-The current scope covers core personal logging, an original dark UI and a testable coaching prototype. Additional work includes physical Android QA, accessibility and performance testing, native camera and backup round trips, validated dietary safety limits, release signing and release assets. Health Connect, AI and label recognition, public food search, full customization, widgets and photo tracking are outside this build. See [the plan](PLAN.md) and [browser tests](scripts/smoke.js).
+The current scope covers core personal logging, an original dark UI and a testable coaching prototype. Additional work includes physical Android QA, accessibility and performance testing, native camera and backup round trips, validated dietary safety limits, release signing and release assets. AI and label recognition, public food search, full customization, widgets and photo tracking are outside this build. See [the plan](PLAN.md) and [browser tests](scripts/smoke.js).

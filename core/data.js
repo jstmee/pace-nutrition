@@ -58,6 +58,10 @@ function validate(s) {
       validDay(date) &&
         obj(d) &&
         (d.weight == null || num(d.weight, 1, 700)) &&
+        (d.healthTime == null ||
+          (d.weight != null &&
+            Number.isSafeInteger(d.healthTime) &&
+            d.healthTime > 0)) &&
         (d.status == null ||
           ["complete", "partial", "fast"].includes(d.status)) &&
         (!d.note || str(d.note)) &&

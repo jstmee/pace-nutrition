@@ -2,7 +2,7 @@ node_modules/
 .npm-cache/
 .expo/
 dist*/
-android/
+/android/
 ios/
 screenshots/
 *.md
