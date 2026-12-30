@@ -1,6 +1,11 @@
 name: Android personal preview
 on:
   workflow_dispatch:
+    inputs:
+      universal:
+        description: Build for all four architectures (slower). Leave off for ARM64 phones.
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,12 +29,21 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
       - run: npx expo prebuild --platform android --no-install
-      - name: Build bundled preview with the generated development signing configuration
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build bundled preview with development signing
         working-directory: android
-        run: bash gradlew :app:assembleRelease --no-daemon --max-workers=2
+        env:
+          UNIVERSAL: ${{ inputs.universal }}
+        run: |
+          args=()
+          if [[ "$UNIVERSAL" != "true" ]]; then
+            args+=(-PreactNativeArchitectures=arm64-v8a)
+          fi
+          bash gradlew :app:assembleRelease --build-cache --no-daemon --max-workers=2 "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: pace-personal-preview
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          compression-level: 0
           retention-days: 7
