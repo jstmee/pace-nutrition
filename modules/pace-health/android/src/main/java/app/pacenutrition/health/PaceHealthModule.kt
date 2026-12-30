@@ -20,22 +20,50 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 class PaceHealthModule : Module() {
-  private val context get() = requireNotNull(appContext.reactContext)
+  private val context get() = requireNotNull(appContext.reactContext).applicationContext
+  private val client by lazy { HealthConnectClient.getOrCreate(context) }
   private val readWeight get() = HealthPermission.getReadPermission(WeightRecord::class)
+
+  // The permission callback can run before Android resumes the window.
+  private suspend fun awaitWindow(): Boolean = withContext(Dispatchers.Main) {
+    repeat(50) {
+      if (appContext.currentActivity?.hasWindowFocus() == true) return@withContext true
+      delay(100)
+    }
+    false
+  }
+
+  // Send only exception types to the UI. Exception messages can include record data.
+  private suspend fun guarded(block: suspend () -> String): String {
+    return try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      "error:" + e.javaClass.simpleName
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("PaceHealth")
 
     AsyncFunction("status") Coroutine { ->
-      when (HealthConnectClient.getSdkStatus(context)) {
-        HealthConnectClient.SDK_AVAILABLE -> {
-          val client = HealthConnectClient.getOrCreate(context)
-          if (readWeight in client.permissionController.getGrantedPermissions()) "ready" else "permission"
+      guarded {
+        when (HealthConnectClient.getSdkStatus(context)) {
+          HealthConnectClient.SDK_AVAILABLE -> {
+            if (readWeight in client.permissionController.getGrantedPermissions()) "ready" else "permission"
+          }
+          HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "update"
+          else -> "unavailable"
         }
-        HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "update"
-        else -> "unavailable"
       }
     }
 
@@ -61,11 +89,27 @@ class PaceHealthModule : Module() {
     }
 
     AsyncFunction("readWeights") Coroutine { ->
-      val client = HealthConnectClient.getOrCreate(context)
-      check(readWeight in client.permissionController.getGrantedPermissions())
+      guarded {
+        if (!awaitWindow()) return@guarded "error:WindowInactive"
+        if (readWeight !in client.permissionController.getGrantedPermissions()) {
+          return@guarded "error:WeightPermission"
+        }
+        try {
+          readRecentWeights()
+        } catch (e: SecurityException) {
+          // Allow a just-granted permission to propagate. Never request extra access.
+          delay(500)
+          if (!awaitWindow()) return@guarded "error:WindowInactive"
+          readRecentWeights()
+        }
+      }
+    }
+  }
+
+  private suspend fun readRecentWeights(): String {
       val end = Instant.now()
       val interval = TimeRangeFilter.between(end.minus(30, ChronoUnit.DAYS), end)
-      val rows = mutableListOf<Map<String, Any>>()
+      val rows = JSONArray()
       var token: String? = null
       do {
         val page = client.readRecords(ReadRecordsRequest(
@@ -73,16 +117,14 @@ class PaceHealthModule : Module() {
         ))
         for (record in page.records) {
           val zone = record.zoneOffset ?: ZoneId.systemDefault()
-          rows.add(mapOf(
-            "date" to record.time.atZone(zone).toLocalDate().toString(),
-            "time" to record.time.toEpochMilli().toDouble(),
-            "kg" to record.weight.inKilograms
-          ))
+          rows.put(JSONObject()
+            .put("date", record.time.atZone(zone).toLocalDate().toString())
+            .put("time", record.time.toEpochMilli())
+            .put("kg", record.weight.inKilograms))
         }
         token = page.pageToken
       } while (token != null)
-      rows
-    }
+      return rows.toString()
   }
 }
 

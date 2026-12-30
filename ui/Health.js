@@ -4,7 +4,9 @@ import { requireOptionalNativeModule } from "expo";
 import Scale from "lucide-react-native/icons/scale";
 import { Btn, Card, Hint, Menu, Page, T, useApp } from "./kit";
 import { useStore } from "../storage/store";
-import { mergeWeights, removeImports } from "../core/health";
+import { removeImports } from "../core/health";
+
+import { importWeights } from "../core/importWeights";
 
 const bridge =
   Platform.OS === "android" && requireOptionalNativeModule("PaceHealth");
@@ -43,41 +45,15 @@ export function Health() {
     setMessage("");
     setUpdate(false);
     try {
-      const status = await bridge.status();
-      if (!mounted.current) return;
-      if (status === "update") {
-        setUpdate(true);
-        return setMessage("Install or update Health Connect, then try again.");
-      }
-      if (status === "unavailable")
-        return setMessage(
-          "Health Connect is unavailable on this device or profile.",
-        );
-      if (status === "permission" && !(await bridge.requestWeight())) {
-        return setMessage(
-          "Allow Pace Nutrition to read Weight in Health Connect → App permissions, then try again.",
-        );
-      }
-      if (!mounted.current) return;
-      const records = await bridge.readWeights();
-      if (!mounted.current) return;
-      if (!records.length)
-        return setMessage(
-          "No weights found. Check that your scale app writes weight to Health Connect.",
-        );
-      const before = useStore.getState().data.days;
-      const result = mergeWeights(before, records);
-      if (result.days !== before) change({ days: result.days });
-      setMessage(
-        `${result.added} added · ${result.updated} updated · ${result.manual} manual days kept` +
-          (result.skipped
-            ? ` · ${result.skipped} invalid or out-of-range readings skipped`
-            : ""),
+      const result = await importWeights(
+        bridge,
+        useStore.getState,
+        () => mounted.current,
       );
-    } catch {
-      setMessage(
-        "Import failed. Check Weight access in Health Connect and try again with Pace open.",
-      );
+      if (mounted.current && result) {
+        setUpdate(!!result.update);
+        setMessage(result.message);
+      }
     } finally {
       if (mounted.current) setBusy(false);
     }
