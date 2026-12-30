@@ -28,7 +28,7 @@ class PaceHealthModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PaceHealth")
 
-    AsyncFunction("status") Coroutine {
+    AsyncFunction("status") Coroutine { ->
       when (HealthConnectClient.getSdkStatus(context)) {
         HealthConnectClient.SDK_AVAILABLE -> {
           val client = HealthConnectClient.getOrCreate(context)
@@ -60,7 +60,7 @@ class PaceHealthModule : Module() {
       }
     }
 
-    AsyncFunction("readWeights") Coroutine {
+    AsyncFunction("readWeights") Coroutine { ->
       val client = HealthConnectClient.getOrCreate(context)
       check(readWeight in client.permissionController.getGrantedPermissions())
       val end = Instant.now()
