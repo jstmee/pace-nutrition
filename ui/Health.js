@@ -73,7 +73,13 @@ export function Health() {
           The latest reading per day wins. Manual entries take priority. Tap
           import again to pick up new readings.
         </Hint>
-        {bridge ? (
+        {bridge && typeof bridge.readWeightRange !== "function" ? (
+          <Hint>
+            This installed app still has the old Android weight reader. The
+            pagination fix requires an updated APK. Wi-Fi refresh only updates
+            JavaScript.
+          </Hint>
+        ) : bridge ? (
           <Btn primary disabled={busy} onPress={importNow}>
             {busy ? "Importing…" : "Import weight"}
           </Btn>

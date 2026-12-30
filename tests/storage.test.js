@@ -24,6 +24,38 @@ jest.mock("expo-sqlite", () => {
 const { load, save } = require("../storage/db");
 const { db } = require("expo-sqlite");
 const { empty } = require("../core/data");
+const { importWeights } = require("../core/importWeights");
+const { useStore } = require("../storage/store");
+test("Health Connect ranges persist exactly once and preserve manual readings", async () => {
+  const store = useStore.getState;
+  store().init();
+  store().day("2025-01-01", { weight: 75, note: "manual" });
+  const bridge = {
+    status: async () => "ready",
+    readWeightRange: jest.fn(),
+  };
+  const run = () => {
+    bridge.readWeightRange
+      .mockResolvedValueOnce(
+        JSON.stringify([
+          { date: "2025-01-02", time: 1735808400000, kg: 70 },
+          { date: "2025-01-02", time: 1735808500000, kg: 71 },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify([{ date: "2025-01-01", time: 1735722000000, kg: 74 }]),
+      )
+      .mockResolvedValue("[]");
+    return importWeights(bridge, store, () => true);
+  };
+  expect((await run()).message).toContain("1 added");
+  store().init();
+  expect((await run()).message).toContain("0 added");
+  expect(load().days).toEqual({
+    "2025-01-01": { weight: 75, note: "manual", items: [] },
+    "2025-01-02": { weight: 71, healthTime: 1735808500000, items: [] },
+  });
+});
 afterEach(() => db.exec("DELETE FROM records"));
 test("SQL persistence, changes and removal across opens", () => {
   const initial = load();

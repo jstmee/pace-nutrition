@@ -11,17 +11,12 @@ const guidance = {
   SAVE: "Pace could not save the weights. Check free space on your phone.",
 };
 
-function checkNative(value) {
-  if (typeof value === "string" && value.startsWith("error:")) {
-    throw Object.assign(new Error(), { code: value.slice(6) });
-  }
-  return value;
-}
+const { checkStatus, readWeights } = require("./readWeights");
 
 async function importWeights(bridge, getStore, active) {
   let stage = "STATUS";
   try {
-    const status = checkNative(await bridge.status());
+    const status = await checkStatus(bridge, active);
     if (!active()) return;
     if (status === "update")
       return {
@@ -38,20 +33,31 @@ async function importWeights(bridge, getStore, active) {
       await bridge.requestWeight();
       if (!active()) return;
       // The actual grant is authoritative, even if the activity result was empty.
-      if (checkNative(await bridge.status()) !== "ready")
+      if ((await checkStatus(bridge, active)) !== "ready")
         return { message: permissionHelp };
     }
     if (!active()) return;
     stage = "READ";
-    const raw = checkNative(await bridge.readWeights());
+    const { chunks, missingUntil, code } = await readWeights(bridge, active);
     if (!active()) return;
     stage = "DECODE";
-    const records = JSON.parse(raw);
-    if (!Array.isArray(records)) throw new TypeError();
+    const records = chunks.flatMap((raw) => {
+      const rows = JSON.parse(raw);
+      if (!Array.isArray(rows)) throw new TypeError();
+      return rows;
+    });
+    const partial = missingUntil
+      ? " Only checked from " +
+        new Date(missingUntil).toLocaleString() +
+        " onward. Retry for earlier readings. (HC-READ-" +
+        code +
+        ")"
+      : "";
     if (!records.length)
       return {
-        message:
-          "No weights in the last 30 days. Check that your scale app writes weight to Health Connect.",
+        message: partial
+          ? "No weights in the checked period." + partial
+          : "No weights in the last 30 days. Check that your scale app writes weight to Health Connect.",
       };
     const { data, change } = getStore();
     const result = mergeWeights(data.days, records);
@@ -62,7 +68,8 @@ async function importWeights(bridge, getStore, active) {
         `${result.added} added · ${result.updated} updated · ${result.manual} manual days kept` +
         (result.skipped
           ? ` · ${result.skipped} invalid or out-of-range readings skipped`
-          : ""),
+          : "") +
+        partial,
     };
   } catch (error) {
     const type = error?.code || error?.name;
@@ -70,12 +77,15 @@ async function importWeights(bridge, getStore, active) {
       typeof type === "string" && /^[a-zA-Z_]{1,55}$/.test(type)
         ? type
         : "Unknown";
-    const help =
-      code === "WeightPermission"
+    const help = code.endsWith("Quota")
+      ? "Health Connect has limited requests. Wait before trying again."
+      : code.endsWith("Access") || code === "WeightPermission"
         ? permissionHelp
         : code === "WindowInactive"
           ? "Keep Pace visible and tap Import weight again."
-          : guidance[stage];
+          : code.startsWith("Remote")
+            ? "Health Connect’s service did not respond successfully. Check for a Health Connect update in Google Play, restart the phone and retry."
+            : guidance[stage];
     return { message: `${help} (HC-${stage}-${code})` };
   }
 }

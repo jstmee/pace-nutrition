@@ -2,6 +2,7 @@ package app.pacenutrition.health
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.RemoteException
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -29,7 +30,9 @@ import org.json.JSONObject
 
 class PaceHealthModule : Module() {
   private val context get() = requireNotNull(appContext.reactContext).applicationContext
-  private val client by lazy { HealthConnectClient.getOrCreate(context) }
+  private var connection: HealthConnectClient? = null
+  private val client: HealthConnectClient
+    get() = connection ?: HealthConnectClient.getOrCreate(context).also { connection = it }
   private val readWeight get() = HealthPermission.getReadPermission(WeightRecord::class)
 
   // The permission callback can run before Android resumes the window.
@@ -42,11 +45,25 @@ class PaceHealthModule : Module() {
   }
 
   // Send only exception types to the UI. Exception messages can include record data.
-  private suspend fun guarded(block: suspend () -> String): String {
+  private suspend fun guarded(phase: String, block: suspend () -> String): String {
     return try {
       block()
     } catch (e: CancellationException) {
       throw e
+    } catch (e: WeightPages.RepeatedPageException) {
+      "error:RemoteRecordsPagination"
+    } catch (e: RemoteException) {
+      connection = null
+      val reason = when {
+        e is android.os.DeadObjectException -> "Disconnected"
+        e is android.os.TransactionTooLargeException -> "TooLarge"
+        e.message?.contains("permission", true) == true -> "Access"
+        e.message?.contains("quota", true) == true -> "Quota"
+        e.message?.contains("rate limit", true) == true -> "Quota"
+        e.message?.contains("timeout", true) == true -> "Timeout"
+        else -> "Service"
+      }
+      "error:Remote" + phase + reason
     } catch (e: Exception) {
       "error:" + e.javaClass.simpleName
     }
@@ -56,7 +73,7 @@ class PaceHealthModule : Module() {
     Name("PaceHealth")
 
     AsyncFunction("status") Coroutine { ->
-      guarded {
+      guarded("Status") {
         when (HealthConnectClient.getSdkStatus(context)) {
           HealthConnectClient.SDK_AVAILABLE -> {
             if (readWeight in client.permissionController.getGrantedPermissions()) "ready" else "permission"
@@ -88,43 +105,46 @@ class PaceHealthModule : Module() {
       }
     }
 
-    AsyncFunction("readWeights") Coroutine { ->
-      guarded {
+    AsyncFunction("readWeightRange") Coroutine { startMs: Double, endMs: Double, batch: Int ->
+      guarded("Records") {
         if (!awaitWindow()) return@guarded "error:WindowInactive"
-        if (readWeight !in client.permissionController.getGrantedPermissions()) {
-          return@guarded "error:WeightPermission"
-        }
+        // status() checked the grant. Health Connect enforces it on every read.
+        val end = Instant.ofEpochMilli(endMs.toLong())
+        val start = Instant.ofEpochMilli(startMs.toLong())
+        require(start < end && start >= end.minus(30, ChronoUnit.DAYS))
+        val interval = TimeRangeFilter.between(start, end)
         try {
-          readRecentWeights()
+          readRecentWeights(interval, batch)
         } catch (e: SecurityException) {
           // Allow a just-granted permission to propagate. Never request extra access.
           delay(500)
           if (!awaitWindow()) return@guarded "error:WindowInactive"
-          readRecentWeights()
+          if (readWeight !in client.permissionController.getGrantedPermissions()) {
+            return@guarded "error:WeightPermission"
+          }
+          readRecentWeights(interval, batch)
         }
       }
     }
   }
 
-  private suspend fun readRecentWeights(): String {
-      val end = Instant.now()
-      val interval = TimeRangeFilter.between(end.minus(30, ChronoUnit.DAYS), end)
-      val rows = JSONArray()
-      var token: String? = null
-      do {
-        val page = client.readRecords(ReadRecordsRequest(
-          recordType = WeightRecord::class, timeRangeFilter = interval, pageToken = token
-        ))
-        for (record in page.records) {
-          val zone = record.zoneOffset ?: ZoneId.systemDefault()
-          rows.put(JSONObject()
-            .put("date", record.time.atZone(zone).toLocalDate().toString())
-            .put("time", record.time.toEpochMilli())
-            .put("kg", record.weight.inKilograms))
-        }
-        token = page.pageToken
-      } while (token != null)
-      return rows.toString()
+  private suspend fun readRecentWeights(interval: TimeRangeFilter, batch: Int): String {
+    val rows = JSONArray()
+    val pages = WeightPages()
+    do {
+      val page = client.readRecords(ReadRecordsRequest(
+        recordType = WeightRecord::class, timeRangeFilter = interval,
+        pageSize = batch.coerceIn(1, 100), pageToken = pages.token()
+      ))
+      for (record in page.records) {
+        val zone = record.zoneOffset ?: ZoneId.systemDefault()
+        rows.put(JSONObject()
+          .put("date", record.time.atZone(zone).toLocalDate().toString())
+          .put("time", record.time.toEpochMilli())
+          .put("kg", record.weight.inKilograms))
+      }
+    } while (pages.advance(page.pageToken))
+    return rows.toString()
   }
 }
 
