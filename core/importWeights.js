@@ -11,9 +11,9 @@ const guidance = {
   SAVE: "Pace could not save the weights. Check free space on your phone.",
 };
 
-const { checkStatus, readWeights } = require("./readWeights");
+const { checkStatus, readWeights, readHistory } = require("./readWeights");
 
-async function importWeights(bridge, getStore, active) {
+async function importWeights(bridge, getStore, active, full = false) {
   let stage = "STATUS";
   try {
     const status = await checkStatus(bridge, active);
@@ -38,8 +38,15 @@ async function importWeights(bridge, getStore, active) {
     }
     if (!active()) return;
     stage = "READ";
-    const { chunks, missingUntil, code } = await readWeights(bridge, active);
+    if (full && typeof bridge.historyStatus !== "function")
+      return {
+        message: "Install the updated Pace APK to import full history.",
+      };
+    const response = full
+      ? await readHistory(bridge, active)
+      : await readWeights(bridge, active);
     if (!active()) return;
+    const { chunks, missingUntil, code } = response;
     stage = "DECODE";
     const records = chunks.flatMap((raw) => {
       const rows = JSON.parse(raw);
@@ -57,7 +64,9 @@ async function importWeights(bridge, getStore, active) {
       return {
         message: partial
           ? "No weights in the checked period." + partial
-          : "No weights in the last 30 days. Check that your scale app writes weight to Health Connect.",
+          : full
+            ? "No weight records available in Health Connect. Check that your scale app has shared its history."
+            : "No weights in the last 30 days. Check that your scale app writes weight to Health Connect.",
       };
     const { data, change } = getStore();
     const result = mergeWeights(data.days, records);
@@ -65,6 +74,7 @@ async function importWeights(bridge, getStore, active) {
     if (result.days !== data.days) change({ days: result.days });
     return {
       message:
+        (full ? "Full history checked. " : "") +
         `${result.added} added · ${result.updated} updated · ${result.manual} manual days kept` +
         (result.skipped
           ? ` · ${result.skipped} invalid or out-of-range readings skipped`
@@ -77,6 +87,20 @@ async function importWeights(bridge, getStore, active) {
       typeof type === "string" && /^[a-zA-Z_]{1,55}$/.test(type)
         ? type
         : "Unknown";
+    if (code === "HistoryUnavailable")
+      return {
+        update: true,
+        message:
+          "This version of Health Connect does not support full history. Check for updates or import the last 30 days.",
+      };
+    if (
+      code === "HistoryPermission" ||
+      (full && (code === "SecurityException" || code.endsWith("Access")))
+    )
+      return {
+        message:
+          "Allow Weight and history access in Health Connect → App permissions, or use the last 30 days option.",
+      };
     const help = code.endsWith("Quota")
       ? "Health Connect has limited requests. Wait before trying again."
       : code.endsWith("Access") || code === "WeightPermission"

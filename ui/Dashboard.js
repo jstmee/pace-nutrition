@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { HealthMenu } from "./Health";
+import { autoSync } from "../storage/autoSync";
 import { View, ScrollView } from "react-native";
 import Scale from "lucide-react-native/icons/scale";
 import Activity from "lucide-react-native/icons/activity";
@@ -559,7 +560,19 @@ export function Energy() {
 export function History() {
   const { today, data, open, setDate } = useApp();
   const [period, choose] = useState("30D");
-  const curve = trend(data.days, today, Number(period.slice(0, -1)));
+  const [endDate, setEndDate] = useState(null);
+  const end = endDate || today;
+  const length = Number(period.slice(0, -1));
+  const curve = trend(data.days, end, length);
+  const readings = Object.keys(data.days)
+    .filter((date) => data.days[date].weight && date <= today)
+    .sort();
+  const older = readings.filter((date) => date < curve[0].date).at(-1);
+  const newer = readings.find((date) => date > end);
+  function showFrom(start) {
+    const last = shift(start, length - 1);
+    setEndDate(last >= today ? null : last);
+  }
   return (
     <Page
       title="Weight Trend"
@@ -578,7 +591,9 @@ export function History() {
     >
       <Seg options={["7D", "30D", "90D", "365D"]} value={period} set={choose} />
       <Card>
-        <Hint>Current trend · trailing 7-day median</Hint>
+        <Hint>
+          {endDate ? label(end, true) : "Current trend"} · trailing 7-day median
+        </Hint>
         <T size={32} bold>
           {fmt(curve.at(-1).value, data.lbs)}
         </T>
@@ -589,11 +604,27 @@ export function History() {
         />
         <Row>
           <Fill>
-            <Hint>{label(curve[0].date)}</Hint>
+            <Hint>{label(curve[0].date, true)}</Hint>
           </Fill>
-          <Hint>Today</Hint>
+          <Hint>{endDate ? label(end, true) : "Today"}</Hint>
         </Row>
       </Card>
+      {(older || endDate) && (
+        <Row>
+          <Btn small disabled={!older} onPress={() => showFrom(readings[0])}>
+            First
+          </Btn>
+          <Btn small disabled={!older} onPress={() => setEndDate(older)}>
+            Older
+          </Btn>
+          <Btn small disabled={!newer} onPress={() => showFrom(newer)}>
+            Newer
+          </Btn>
+          <Btn small disabled={!endDate} onPress={() => setEndDate(null)}>
+            Today
+          </Btn>
+        </Row>
+      )}
       <Hint>
         Gaps appear after seven days without a reading. Tap a recorded day to
         edit it.
@@ -622,7 +653,7 @@ export function History() {
           >
             <Row>
               <Fill>
-                <T>{label(x.date)}</T>
+                <T>{label(x.date, true)}</T>
               </Fill>
               <Fill>
                 <T>{fmt(x.raw, data.lbs)}</T>
@@ -648,8 +679,9 @@ export function More() {
     today,
     notify,
   } = useApp();
-  function replace(s) {
+  async function replace(s) {
     validate(s);
+    await autoSync.disable();
     change(s);
     setPlate([]);
     setDate(today);
@@ -725,7 +757,7 @@ export function More() {
             if (s) {
               validate(s);
               confirm(
-                "Replace all local data with " +
+                  "Turn off auto-sync and replace all local data with " +
                   s.foods.length +
                   " foods and " +
                   Object.keys(s.days).length +
@@ -741,14 +773,14 @@ export function More() {
           title="Erase local data"
           onPress={() =>
             confirm(
-              "Permanently delete all entries, goals and foods on this device?",
+                "Turn off auto-sync and permanently delete all entries, goals and foods on this device?",
               () => replace(empty()),
             )
           }
         />
       </Card>
       <Hint>
-        Pace 0.1 · Personal testing build. Coaching estimates are experimental.
+          Pace · Personal testing build. Coaching estimates are experimental.
         This app does not diagnose or treat medical conditions.
       </Hint>
     </Page>

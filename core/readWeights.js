@@ -63,4 +63,33 @@ async function readWeights(bridge, active, now = Date.now(), pause = wait) {
   return { chunks };
 }
 
-module.exports = { checkStatus, readWeights };
+// No lower date bound. Android pages through all records it still holds.
+async function readHistory(bridge, active, pause = wait) {
+  let access = checkNative(await bridge.historyStatus());
+  if (!active()) return;
+  if (access === "permission") {
+    await bridge.requestHistory();
+    if (!active()) return;
+    access = checkNative(await bridge.historyStatus());
+  }
+  if (access !== "ready") {
+    const code =
+      access === "unsupported"
+        ? "HistoryUnavailable"
+        : access === "weight"
+          ? "WeightPermission"
+          : "HistoryPermission";
+    throw Object.assign(new Error(), { code });
+  }
+  for (const size of [100, 50, 10]) {
+    if (!active()) return;
+    try {
+      return { chunks: [checkNative(await bridge.readWeightHistory(size))] };
+    } catch (error) {
+      if (!retryable(error) || size === 10) throw error;
+      await pause(size === 100 ? 600 : 1200);
+    }
+  }
+}
+
+module.exports = { checkStatus, readWeights, readHistory };

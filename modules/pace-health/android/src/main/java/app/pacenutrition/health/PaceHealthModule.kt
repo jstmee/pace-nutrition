@@ -8,25 +8,22 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.time.Instant
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 class PaceHealthModule : Module() {
   private val context get() = requireNotNull(appContext.reactContext).applicationContext
@@ -34,6 +31,18 @@ class PaceHealthModule : Module() {
   private val client: HealthConnectClient
     get() = connection ?: HealthConnectClient.getOrCreate(context).also { connection = it }
   private val readWeight get() = HealthPermission.getReadPermission(WeightRecord::class)
+  private val history = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+  private suspend fun historyStatus(): String {
+    if (client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
+        != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) return "unsupported"
+    val grants = client.permissionController.getGrantedPermissions()
+    return when {
+      readWeight !in grants -> "weight"
+      history !in grants -> "permission"
+      else -> "ready"
+    }
+  }
 
   // The permission callback can run before Android resumes the window.
   private suspend fun awaitWindow(): Boolean = withContext(Dispatchers.Main) {
@@ -84,23 +93,37 @@ class PaceHealthModule : Module() {
       }
     }
 
+    AsyncFunction("backgroundStatus") Coroutine { ->
+      guarded("Status") { if (awaitWindow()) WeightSync.access(client) else "error:WindowInactive" }
+    }
+
+    AsyncFunction("requestBackground") { promise: Promise ->
+      requestAccess(WeightSync.background, promise)
+    }
+
+    AsyncFunction("configureSync") { mode: String -> WeightSync.configure(context, mode) }
+    AsyncFunction("syncSnapshot") { WeightSync.snapshot(context) }
+    AsyncFunction("acknowledgeSync") { revision: String -> WeightSync.acknowledge(context, revision) }
+
+    AsyncFunction("historyStatus") Coroutine { ->
+      guarded("Status") { if (awaitWindow()) historyStatus() else "error:WindowInactive" }
+    }
+
     AsyncFunction("requestWeight") { promise: Promise ->
-      val activity = appContext.currentActivity as ComponentActivity
-      activity.runOnUiThread {
-        var launcher: ActivityResultLauncher<Set<String>>? = null
-        try {
-          val contract = PermissionController.createRequestPermissionResultContract()
-          val request = activity.activityResultRegistry.register(
-            "pace-weight-" + UUID.randomUUID(), contract
-          ) { granted ->
-            launcher?.unregister()
-            promise.resolve(readWeight in granted)
-          }
-          launcher = request
-          request.launch(setOf(readWeight))
-        } catch (e: Exception) {
-          launcher?.unregister()
-          promise.reject("E_WEIGHT_PERMISSION", "Could not open Health Connect", e)
+      requestAccess(readWeight, promise)
+    }
+
+    AsyncFunction("requestHistory") { promise: Promise ->
+      requestAccess(history, promise)
+    }
+
+    AsyncFunction("readWeightHistory") Coroutine { batch: Int ->
+      guarded("Records") {
+        if (!awaitWindow()) return@guarded "error:WindowInactive"
+        when (historyStatus()) {
+          "ready" -> client.readPages(TimeRangeFilter.before(Instant.now()), batch)
+          "weight" -> "error:WeightPermission"
+          else -> "error:HistoryPermission"
         }
       }
     }
@@ -108,43 +131,43 @@ class PaceHealthModule : Module() {
     AsyncFunction("readWeightRange") Coroutine { startMs: Double, endMs: Double, batch: Int ->
       guarded("Records") {
         if (!awaitWindow()) return@guarded "error:WindowInactive"
-        // status() checked the grant. Health Connect enforces it on every read.
         val end = Instant.ofEpochMilli(endMs.toLong())
         val start = Instant.ofEpochMilli(startMs.toLong())
         require(start < end && start >= end.minus(30, ChronoUnit.DAYS))
         val interval = TimeRangeFilter.between(start, end)
         try {
-          readRecentWeights(interval, batch)
+          client.readPages(interval, batch)
         } catch (e: SecurityException) {
-          // Allow a just-granted permission to propagate. Never request extra access.
           delay(500)
           if (!awaitWindow()) return@guarded "error:WindowInactive"
           if (readWeight !in client.permissionController.getGrantedPermissions()) {
             return@guarded "error:WeightPermission"
           }
-          readRecentWeights(interval, batch)
+          client.readPages(interval, batch)
         }
       }
     }
   }
 
-  private suspend fun readRecentWeights(interval: TimeRangeFilter, batch: Int): String {
-    val rows = JSONArray()
-    val pages = WeightPages()
-    do {
-      val page = client.readRecords(ReadRecordsRequest(
-        recordType = WeightRecord::class, timeRangeFilter = interval,
-        pageSize = batch.coerceIn(1, 100), pageToken = pages.token()
-      ))
-      for (record in page.records) {
-        val zone = record.zoneOffset ?: ZoneId.systemDefault()
-        rows.put(JSONObject()
-          .put("date", record.time.atZone(zone).toLocalDate().toString())
-          .put("time", record.time.toEpochMilli())
-          .put("kg", record.weight.inKilograms))
+  private fun requestAccess(permission: String, promise: Promise) {
+    val activity = appContext.currentActivity as ComponentActivity
+    activity.runOnUiThread {
+      var launcher: ActivityResultLauncher<Set<String>>? = null
+      try {
+        val contract = PermissionController.createRequestPermissionResultContract()
+        val request = activity.activityResultRegistry.register(
+          "pace-weight-" + UUID.randomUUID(), contract
+        ) { granted ->
+          launcher?.unregister()
+          promise.resolve(permission in granted)
+        }
+        launcher = request
+        request.launch(setOf(permission))
+      } catch (e: Exception) {
+        launcher?.unregister()
+        promise.reject("E_WEIGHT_PERMISSION", "Could not open Health Connect", e)
       }
-    } while (pages.advance(page.pageToken))
-    return rows.toString()
+    }
   }
 }
 
@@ -157,7 +180,9 @@ class WeightPrivacyActivity : Activity() {
       text = """
         Pace Nutrition · Weight privacy
 
-        When you tap Import, Pace reads the last 30 days of weight measurements and timestamps for your weight history, trend and nutrition reviews. It never writes to Health Connect.
+        Pace reads weight measurements and timestamps for your trend and nutrition reviews. Choose the last 30 days or grant history access to import all available weigh-ins. Pace never writes to Health Connect.
+
+        Optional auto-sync checks recent weights when Pace opens and while in use. With separate background permission, Android can also collect recent weigh-ins while Pace is closed. Turn off auto-sync to stop these checks and clear pending readings.
 
         Imported readings stay on this device until you edit, delete or clear them. Pace does not send them to a server. Backups you export include readings in plain text. Protect or delete those files separately.
 

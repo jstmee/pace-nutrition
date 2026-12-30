@@ -23,6 +23,7 @@ import NotebookPen from "lucide-react-native/icons/notebook-pen";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import X from "lucide-react-native/icons/x";
 import { useStore } from "../storage/store";
+import { watchWeights } from "../storage/autoSync";
 import { today as localDay } from "../core/dates";
 import { planAt, daily } from "../core/coach";
 import { Context, C, Row, T, Tap, Card, Btn, Fill, Menu } from "../ui/kit";
@@ -164,6 +165,7 @@ export default function Home() {
   }
   useEffect(() => {
     store.init();
+    return watchWeights();
   }, []);
   useEffect(() => {
     const update = () => {

@@ -1,6 +1,9 @@
 package app.pacenutrition.health;
 
 import androidx.health.platform.client.proto.ResponseProto.ReadDataRangeResponse;
+import androidx.health.connect.client.time.TimeRangeFilter;
+import androidx.health.connect.client.impl.converters.time.TimeRangeFilterConverterKt;
+import java.time.Instant;
 import androidx.health.connect.client.impl.converters.response.ProtoToReadRecordsResponseKt;
 
 // Standalone JVM regression test with the AndroidX 1.1.0 Android 13 converter.
@@ -18,6 +21,10 @@ public final class WeightPagesTest {
     }
 
     public static void main(String[] args) throws Exception {
+        var until = Instant.parse("2026-01-01T00:00:00Z");
+        var spec = TimeRangeFilterConverterKt.toProto(TimeRangeFilter.before(until));
+        check(!spec.hasStartTimeEpochMs() && !spec.hasStartLocalDateTime());
+        check(spec.getEndTimeEpochMs() == until.toEpochMilli());
         String absent = converted(null);
         check("".equals(absent)); // old loop tested only token != null
         for (String end : new String[]{absent, converted(""), "  ", null}) {
