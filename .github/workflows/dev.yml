@@ -1,0 +1,37 @@
+name: Android development build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      PACE_DEV: "1"
+      NODE_ENV: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --include=dev
+      - run: npm test
+      - run: npx expo prebuild --platform android --no-install
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build Pace Dev for ARM64
+        working-directory: android
+        run: bash gradlew :app:assembleDebug --build-cache --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pace-dev
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
