@@ -18,6 +18,7 @@ import {
   panel,
   Menu,
 } from "./kit";
+import { ZoomSeries } from "./ChartZoom";
 import { TrendChart, mass, num } from "./TrendChart";
 import { history, insights } from "../core/weightInsights";
 const { purple, card, field: dark, muted: dim } = C;
@@ -75,7 +76,11 @@ function Changes({ rows, lbs, unit }) {
               {n}-day
             </T>
             <View style={{ width: 44 }}>
-              {amount != null && <Spark values={values} />}
+              {amount != null && (
+                <ZoomSeries values={values}>
+                  {(subset) => <Spark values={subset} />}
+                </ZoomSeries>
+              )}
             </View>
             <T style={{ flex: 1.1 }} adjustsFontSizeToFit numberOfLines={1}>
               {amount == null ? "--" : num(amount) + " " + unit}

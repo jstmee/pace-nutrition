@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { View } from "react-native";
+import { ZoomSeries } from "./ChartZoom";
 import Target from "lucide-react-native/icons/goal";
 import Activity from "lucide-react-native/icons/activity";
 import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
@@ -41,52 +42,61 @@ import { number } from "../core/food";
 const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 function Program({ p }) {
   return (
-    <Row gap={5}>
-      {week(p.start).map((d, i) => {
-        const m = daily(p, d);
-        return (
-          <Fill key={d} style={{ gap: 4, alignItems: "center" }}>
-            <View
-              style={{
-                backgroundColor: C.blue,
-                borderRadius: 16,
-                width: "100%",
-                paddingVertical: 5,
-              }}
-            >
-              <T size={11} color={C.bg} style={{ textAlign: "center" }} bold>
-                {m.kcal}
-              </T>
-            </View>
-            <View style={{ width: "100%", height: 154, gap: 3 }}>
-              {[
-                [m.protein, C.red, "P", 4],
-                [m.fat, C.yellow, "F", 9],
-                [m.carbs, C.green, "C", 4],
-              ].map(([v, color, k, mul]) => (
+    <ZoomSeries controls values={week(p.start)}>
+      {(dates, offset) => (
+        <Row gap={5}>
+          {dates.map((d, i) => {
+            const m = daily(p, d);
+            return (
+              <Fill key={d} style={{ gap: 4, alignItems: "center" }}>
                 <View
-                  key={k}
                   style={{
-                    backgroundColor: color,
-                    flex: v * mul,
-                    minHeight: 23,
-                    justifyContent: "center",
-                    alignItems: "center",
-                    borderRadius: 5,
+                    backgroundColor: C.blue,
+                    borderRadius: 16,
+                    width: "100%",
+                    paddingVertical: 5,
                   }}
                 >
-                  <T size={10} color={C.bg} bold>
-                    {v}
-                    {k}
+                  <T
+                    size={11}
+                    color={C.bg}
+                    style={{ textAlign: "center" }}
+                    bold
+                  >
+                    {m.kcal}
                   </T>
                 </View>
-              ))}
-            </View>
-            <Hint>{weekdays[i]}</Hint>
-          </Fill>
-        );
-      })}
-    </Row>
+                <View style={{ width: "100%", height: 154, gap: 3 }}>
+                  {[
+                    [m.protein, C.red, "P", 4],
+                    [m.fat, C.yellow, "F", 9],
+                    [m.carbs, C.green, "C", 4],
+                  ].map(([v, color, k, mul]) => (
+                    <View
+                      key={k}
+                      style={{
+                        backgroundColor: color,
+                        flex: v * mul,
+                        minHeight: 23,
+                        justifyContent: "center",
+                        alignItems: "center",
+                        borderRadius: 5,
+                      }}
+                    >
+                      <T size={10} color={C.bg} bold>
+                        {v}
+                        {k}
+                      </T>
+                    </View>
+                  ))}
+                </View>
+                <Hint>{weekdays[i + offset]}</Hint>
+              </Fill>
+            );
+          })}
+        </Row>
+      )}
+    </ZoomSeries>
   );
 }
 export function Strategy() {

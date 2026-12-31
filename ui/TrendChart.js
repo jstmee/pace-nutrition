@@ -13,7 +13,8 @@ import Svg, {
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { T, Row, Tap, Fill, C, Seg, pill, panel } from "./kit";
 import { shift, distance, label } from "../core/dates";
-import { chartData } from "../core/weightInsights";
+import { ChartTouch, ZoomControls, useChartWindow } from "./ChartZoom";
+import { chartData, windowStart } from "../core/weightInsights";
 
 const { purple, card, muted: dim, field: dark } = C;
 const low = "#665793";
@@ -360,10 +361,24 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
       scaleOnly ? [false, true, false, true, false] : keys.map(() => true),
     ),
     [date, select] = useState(null);
-  const model = useMemo(
-    () => chartData(rows, period, interval, scaleOnly),
-    [rows, period, interval, scaleOnly],
+  const end = rows.at(-1).date;
+  const first = rows.find((r) => r.raw != null)?.date ?? end;
+  const start = windowStart(end, period, first);
+  const earliest = windowStart(end, "All", first);
+  const origin = earliest < start ? earliest : start;
+  const zoom = useChartWindow(
+    distance(origin, end) + 1,
+    distance(start, end) + 1,
+    period + interval,
+    () => select(null),
   );
+  const model = useMemo(() => {
+    const left = shift(origin, zoom.start);
+    return chartData(rows, period, interval, scaleOnly, {
+      start: left,
+      end: shift(left, zoom.count - 1),
+    });
+  }, [rows, period, interval, scaleOnly, origin, zoom.start, zoom.count]);
   const selected = model.points.find((p) => p.date === date);
   const unit = lbs ? "lb" : "kg";
   function stat(title, value, sign) {
@@ -438,16 +453,22 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
               : label(model.start, true) + " – " + label(model.end, true)}
           </T>
         </View>
-        <Plot
-          {...{ model, active, lbs, wide, selected, scaleOnly }}
-          setSelected={(p) => select(p?.date)}
-        />
+        <ChartTouch zoom={zoom} inset={38}>
+          <Plot
+            {...{ model, active, lbs, wide, selected, scaleOnly }}
+            setSelected={(p) => select(p?.date)}
+          />
+        </ChartTouch>
+        <View style={{ marginHorizontal: 16 }}>
+          <ZoomControls zoom={zoom} />
+        </View>
         <Row style={{ marginHorizontal: 16, marginTop: 13 }}>
           <Seg
             style={{ flex: 1 }}
             options={["1W", "1M", "3M", "6M", "1Y", "All"]}
             value={period}
             set={(p) => {
+              if (p === period) zoom.reset();
               setPeriod(p);
               select(null);
               setMenu(false);

@@ -51,16 +51,15 @@ function windowStart(end, period, first) {
   return shift(start.toISOString().slice(0, 10), Math.min(d.getUTCDate(), max));
 }
 const mean = (rows, key) => rows.reduce((s, x) => s + x[key], 0) / rows.length;
-function chartData(rows, period, interval, scaleOnly = false) {
-  const end = rows.at(-1).date;
-  const start = windowStart(
-    end,
-    period,
-    rows.find((x) => x.raw != null)?.date || end,
-  );
+function chartData(rows, period, interval, scaleOnly = false, bounds) {
+  const end = bounds?.end ?? rows.at(-1).date;
+  const start =
+    bounds?.start ??
+    windowStart(end, period, rows.find((x) => x.raw != null)?.date || end);
   // Only measured dates count toward scale averages and changes.
   const selected = rows.filter(
-    (x) => x.date >= start && (scaleOnly ? x.raw : x.value) != null,
+    (x) =>
+      x.date >= start && x.date <= end && (scaleOnly ? x.raw : x.value) != null,
   );
   const field = scaleOnly ? "raw" : "value";
   const buckets = new Map();
@@ -135,4 +134,4 @@ function insights(rows, plan) {
     projection,
   };
 }
-module.exports = { history, chartData, insights };
+module.exports = { windowStart, history, chartData, insights };

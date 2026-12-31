@@ -1,4 +1,10 @@
 import React, { useState } from "react";
+import {
+  useChartWindow,
+  ChartTouch,
+  ZoomControls,
+  ZoomSeries,
+} from "./ChartZoom";
 import { HealthMenu } from "./Health";
 import { autoSync } from "../storage/autoSync";
 import { View, ScrollView } from "react-native";
@@ -149,7 +155,9 @@ function Tile({ title, subtitle, icon: Icon, color, values, value, action }) {
       <T size={12} color={C.muted}>
         {subtitle}
       </T>
-      <Graph values={values} height={48} color={color} />
+      <ZoomSeries values={values}>
+        {(subset) => <Graph values={subset} height={48} color={color} />}
+      </ZoomSeries>
       <T size={19} bold>
         {value}
       </T>
@@ -503,6 +511,8 @@ export function Energy() {
   const { today, data, open } = useApp();
   const [period, select] = useState("30D"),
     [view, set] = useState("Burn");
+  const initial =
+    period === "All" ? 1 : period === "1Y" ? 365 : parseInt(period, 10);
   const estimates = React.useMemo(() => {
     const start =
       Object.keys(data.days)
@@ -511,41 +521,45 @@ export function Energy() {
     return maintenanceHistory(
       data.days,
       today,
-      period === "All"
-        ? distance(start, today) + 1
-        : period === "1Y"
-          ? 365
-          : parseInt(period, 10),
+      Math.max(initial, distance(start, today) + 1),
     );
-  }, [data.days, today, period]);
+  }, [data.days, today, initial]);
+  const zoom = useChartWindow(
+    estimates.length,
+    period === "All" ? estimates.length : initial,
+    period,
+  );
   const latest = estimates.at(-1);
   const plan = planAt(data, today);
   const current = plan?.static ? plan.burn : (latest.burn ?? plan?.burn);
-  const rows = estimates.map((estimate) => {
-    const date = estimate.date;
-    const p = planAt(data, date),
-      day = data.days[date];
-    const burn = p?.static ? p.burn : (estimate.burn ?? p?.burn);
-    const ref = view === "vs target" ? (p ? daily(p, date).kcal : null) : burn;
-    const calories = date < today && complete(day) ? intake(day).kcal : null;
-    return {
-      date,
-      calories,
-      value:
-        view === "Burn"
-          ? burn
-          : ref != null && calories != null
-            ? calories - ref
-            : null,
-      holding: p?.static
-        ? "Static"
-        : estimate.held
-          ? "Held"
-          : estimate.burn
-            ? "Adaptive"
-            : "Starting estimate",
-    };
-  });
+  const rows = estimates
+    .slice(zoom.start, zoom.start + zoom.count)
+    .map((estimate) => {
+      const date = estimate.date;
+      const p = planAt(data, date),
+        day = data.days[date];
+      const burn = p?.static ? p.burn : (estimate.burn ?? p?.burn);
+      const ref =
+        view === "vs target" ? (p ? daily(p, date).kcal : null) : burn;
+      const calories = date < today && complete(day) ? intake(day).kcal : null;
+      return {
+        date,
+        calories,
+        value:
+          view === "Burn"
+            ? burn
+            : ref != null && calories != null
+              ? calories - ref
+              : null,
+        holding: p?.static
+          ? "Static"
+          : estimate.held
+            ? "Held"
+            : estimate.burn
+              ? "Adaptive"
+              : "Starting estimate",
+      };
+    });
   const usable = rows.filter((x) => Number.isFinite(x.value));
   const observations =
     view === "Burn"
@@ -618,22 +632,32 @@ export function Energy() {
             ? "—"
             : (avg > 0 && view !== "Burn" ? "+" : "") + avg + " kcal"}
         </T>
-        <Graph
-          values={rows.map((r) => r.value)}
-          height={150}
-          color={view === "Burn" ? C.red : C.blue}
-        />
+        <ChartTouch zoom={zoom}>
+          <Graph
+            values={rows.map((r) => r.value)}
+            height={150}
+            color={view === "Burn" ? C.red : C.blue}
+          />
+        </ChartTouch>
         <Row>
           <Fill>
-            <Hint>{label(rows[0].date)}</Hint>
+            <Hint>{label(rows[0].date, true)}</Hint>
           </Fill>
-          <Hint>Today</Hint>
+          <Hint>
+            {rows.at(-1).date === today
+              ? "Today"
+              : label(rows.at(-1).date, true)}
+          </Hint>
         </Row>
+        <ZoomControls zoom={zoom} />
       </Card>
       <Seg
         options={["7D", "30D", "90D", "1Y", "All"]}
         value={period}
-        set={select}
+        set={(p) => {
+          if (p === period) zoom.reset();
+          select(p);
+        }}
       />
       <Hint>
         Averages exclude held and starting estimates. Intake comparisons use

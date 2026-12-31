@@ -40,6 +40,15 @@ async function main() {
   const screenshot = (name) =>
     page.screenshot({ path: "screenshots/" + name + ".png" });
   fs.mkdirSync("screenshots", { recursive: true });
+  async function checkZoomButtons() {
+    const control = (name) =>
+      page.getByLabel(name, { exact: true }).filter({ visible: true }).first();
+    await control("Zoom in").click();
+    await control("Earlier dates").click();
+    await control("Later dates").click();
+    await control("Zoom out").click();
+    await control("Reset chart").click();
+  }
   try {
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page
@@ -60,6 +69,7 @@ async function main() {
       .getByRole("heading", { name: "Strategy", exact: true })
       .waitFor();
     await screenshot("strategy");
+    await checkZoomButtons();
     await click("Food Log");
     await click("New Food");
     await fill("Name", "Test oats");
@@ -119,6 +129,7 @@ async function main() {
     await click(require("../core/dates").label("2025-05-18", true));
     await click("Dashboard");
     await click("Maintenance");
+    await checkZoomButtons();
     await click("MacroFactor history");
     await expect("Expenditure · 2500 kcal/day");
     for (let i = 0; i < 2; i++)
@@ -226,6 +237,51 @@ async function main() {
     assert.equal(pathData.match(/M/g)?.length, 1);
     assert.equal(pathData.match(/L/g)?.length, count - 1);
     await screenshot("scale-connected");
+    const chart = page
+      .getByLabel("Inspect weight chart")
+      .filter({ visible: true })
+      .first();
+    const rect = await chart.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    async function gesture(start, end) {
+      for (let i = 0; i <= 10; i++) {
+        const touchPoints = start.map((x, id) => ({
+          id,
+          x: rect.x + rect.width * (x + ((end[id] - x) * i) / 10),
+          y: rect.y + rect.height * 0.45,
+        }));
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: i ? "touchMove" : "touchStart",
+          touchPoints,
+        });
+        await page.waitForTimeout(25);
+      }
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await page.waitForTimeout(200);
+    }
+    await gesture([0.38, 0.54], [0.15, 0.77]);
+    const zoomed = await scalePath.getAttribute("d");
+    assert.ok(
+      zoomed.match(/L/g).length < count * 0.8,
+      "pinch reduced the range",
+    );
+    await gesture([0.24], [0.61]);
+    assert.notEqual(
+      await scalePath.getAttribute("d"),
+      zoomed,
+      "drag moved the visible dates",
+    );
+    await screenshot("scale-zoom");
+    await page
+      .getByLabel("Reset chart")
+      .filter({ visible: true })
+      .first()
+      .click();
+    assert.equal(await scalePath.getAttribute("d"), pathData);
+    await cdp.detach();
     await click("1W");
     await expect("All years");
     const olderYear = shift(d, -910).slice(0, 4);
@@ -240,6 +296,7 @@ async function main() {
     await click("Weight Trend");
     await expect("Data Quality");
     await screenshot("trend");
+    await checkZoomButtons();
     await page
       .getByText("Weekly Weight Change", { exact: true })
       .scrollIntoViewIfNeeded();
