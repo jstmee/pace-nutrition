@@ -45,10 +45,13 @@ export const fmt = (kg, lbs, precise = false) => {
   const value = kg * (lbs ? 2.20462262 : 1);
   return (precise ? value.toFixed(2) : round(value)) + (lbs ? " lb" : " kg");
 };
+// Keep the original platform typeface and the same weights for every screen.
+const weights = { regular: "400", medium: "500", bold: "600" };
 export function T({
   children,
   size = 14,
   bold = false,
+  medium = false,
   color = C.white,
   style,
   ...rest
@@ -60,7 +63,11 @@ export function T({
         {
           fontSize: size,
           color,
-          fontWeight: bold ? "600" : "400",
+          fontWeight: bold
+            ? weights.bold
+            : medium
+              ? weights.medium
+              : weights.regular,
           letterSpacing: size >= 22 ? -0.4 : 0,
         },
         style,
@@ -103,11 +110,45 @@ export function Tap({ onPress, style, children, disabled, label, selected }) {
     </Pressable>
   );
 }
-export const CardTitle = ({ children }) => (
-  <T size={18} style={{ fontWeight: "500" }}>
+export const CardTitle = ({ children, style }) => (
+  <T size={18} medium style={style}>
     {children}
   </T>
 );
+export const RowTitle = ({ children, color }) => (
+  <T size={16} medium color={color}>
+    {children}
+  </T>
+);
+export function InsightRow({ value, title, unit, children }) {
+  return (
+    <Row gap={15} style={{ alignItems: "flex-start" }}>
+      <View
+        style={{
+          width: "38%",
+          backgroundColor: C.field,
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: 100,
+          gap: 6,
+        }}
+      >
+        {unit ? (
+          <T size={24} bold>
+            {value}
+          </T>
+        ) : (
+          <RowTitle>{value}</RowTitle>
+        )}
+        {!!unit && <T color={C.muted}>{unit}</T>}
+      </View>
+      <Fill style={{ gap: 8 }}>
+        <CardTitle>{title}</CardTitle>
+        <Hint>{children}</Hint>
+      </Fill>
+    </Row>
+  );
+}
 export function Card({ children, style, onPress }) {
   const Box = onPress ? Tap : View;
   return (
@@ -120,6 +161,7 @@ export function Card({ children, style, onPress }) {
   );
 }
 export function Btn({
+  label,
   children,
   onPress,
   small = false,
@@ -131,6 +173,7 @@ export function Btn({
   return (
     <Tap
       onPress={onPress}
+      label={label}
       disabled={disabled}
       style={[
         {
@@ -144,7 +187,8 @@ export function Btn({
       ]}
     >
       <T
-        style={{ fontWeight: "500", textAlign: "center" }}
+        medium
+        style={{ textAlign: "center" }}
         size={small ? 13 : 15}
         color={danger ? C.red : primary ? C.bg : C.white}
       >
@@ -159,9 +203,7 @@ export function Menu({ icon: Icon, title, sub, onPress, color = C.white }) {
       <Row gap={16}>
         {Icon && <Icon size={20} color={color} />}
         <Fill>
-          <T size={16} style={{ fontWeight: "500" }}>
-            {title}
-          </T>
+          <RowTitle>{title}</RowTitle>
           {!!sub && (
             <T style={{ marginTop: 4 }} color={C.secondary} size={14}>
               {sub}
@@ -206,6 +248,8 @@ export function Field({
           borderColor: focus ? C.green : C.border,
           color: C.white,
           fontSize: 16,
+          fontWeight: weights.regular,
+          letterSpacing: 0,
           backgroundColor: C.field,
           paddingHorizontal: 12,
           paddingVertical: 11,
@@ -234,7 +278,8 @@ export function Seg({ options, value, set, style }) {
           }}
         >
           <T
-            style={{ textAlign: "center", fontWeight: "500" }}
+            medium
+            style={{ textAlign: "center" }}
             color={value === x ? C.bg : C.white}
           >
             {x}
@@ -270,7 +315,8 @@ export function Header({ title, right, back = false }) {
         <T
           accessibilityRole="header"
           size={18}
-          style={{ textAlign: "center", fontWeight: "500", paddingVertical: 8 }}
+          medium
+          style={{ textAlign: "center", paddingVertical: 8 }}
         >
           {title}
         </T>

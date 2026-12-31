@@ -11,6 +11,8 @@ import {
   Fill,
   Tap,
   CardTitle,
+  RowTitle,
+  InsightRow,
   useApp,
   C,
   Header,
@@ -21,9 +23,8 @@ import {
 import { ZoomSeries } from "./ChartZoom";
 import { TrendChart, mass, num } from "./TrendChart";
 import { history, insights } from "../core/weightInsights";
-const { purple, card, field: dark, muted: dim } = C;
+const { purple, card, muted: dim } = C;
 const heading = { marginTop: 30, marginBottom: 14 };
-const title = { fontWeight: "500" };
 function ScaleIcon() {
   return (
     <Svg width={22} height={22}>
@@ -151,29 +152,9 @@ function Details({ rows, lbs, unit, plan }) {
   return (
     <View style={{ ...panel, gap: 26, marginTop: 10, paddingVertical: 20 }}>
       {cards.map(([name, v, suffix, text]) => (
-        <Row key={name} gap={15} style={{ alignItems: "flex-start" }}>
-          <View
-            style={{
-              width: "38%",
-              backgroundColor: dark,
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: 100,
-              gap: 6,
-            }}
-          >
-            <T size={24} bold>
-              {v}
-            </T>
-            <T color={dim}>{suffix}</T>
-          </View>
-          <Fill>
-            <CardTitle>{name}</CardTitle>
-            <T style={{ lineHeight: 19, marginTop: 8 }} color={dim}>
-              {text}
-            </T>
-          </Fill>
-        </Row>
+        <InsightRow key={name} title={name} value={v} unit={suffix}>
+          {text}
+        </InsightRow>
       ))}
     </View>
   );
@@ -261,9 +242,9 @@ export function History() {
             }}
           >
             <Fill>
-              <T size={16} style={title}>
+              <RowTitle>
                 {num(mass(item.value, lbs))} {unit}
-              </T>
+              </RowTitle>
               <T color={C.secondary} style={{ marginTop: 5 }}>
                 {date
                   .toLocaleDateString("en-GB", {

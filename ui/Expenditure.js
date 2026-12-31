@@ -15,6 +15,8 @@ import {
   Seg,
   Card,
   CardTitle,
+  RowTitle,
+  InsightRow,
   H,
   Menu,
   Btn,
@@ -41,31 +43,6 @@ const explanations = {
   Imported:
     "This history comes directly from your file. It ends on the last exported date and never sets your targets.",
 };
-function Detail({ value, title, children, unit }) {
-  return (
-    <Row gap={14}>
-      <View
-        style={{
-          width: "35%",
-          minHeight: 100,
-          backgroundColor: C.field,
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 7,
-        }}
-      >
-        <T bold size={unit ? 24 : 18} numberOfLines={1} adjustsFontSizeToFit>
-          {value}
-        </T>
-        {unit && <Hint>{unit}</Hint>}
-      </View>
-      <Fill>
-        <CardTitle>{title}</CardTitle>
-        <Hint>{children}</Hint>
-      </Fill>
-    </Row>
-  );
-}
 export function Energy() {
   const { data, today, open, notify } = useApp();
   const [source, setSource] = useState("Pace");
@@ -129,7 +106,7 @@ export function Energy() {
         <H style={{ marginTop: 14 }}>Insights &amp; Data</H>
         <Changes rows={rows} unit="kcal" energy />
         <Card>
-          <Detail
+          <InsightRow
             value={latest.value == null ? "—" : Math.round(latest.value)}
             unit="kcal/day"
             title="Current Expenditure"
@@ -139,10 +116,10 @@ export function Energy() {
               : latest.asOf && latest.status !== "Static"
                 ? "Based on logs through " + label(latest.asOf, true)
                 : "Daily maintenance estimate for " + label(today, true)}
-          </Detail>
-          <Detail value={latest.status} title="Current Strategy">
+          </InsightRow>
+          <InsightRow value={latest.status} title="Current Strategy">
             {explanations[latest.status]}
-          </Detail>
+          </InsightRow>
         </Card>
         {!imported && latest.status !== "Static" && (
           <Hint>
@@ -268,7 +245,7 @@ export function Energy() {
                 }}
               >
                 <Fill>
-                  <T bold>{Math.round(item.value)} kcal</T>
+                  <RowTitle>{Math.round(item.value)} kcal</RowTitle>
                   <Hint>
                     {label(item.date)} · {item.status}
                   </Hint>

@@ -91,7 +91,7 @@ function Key({ index, on, toggle, energy }) {
             </>
           )}
         </Svg>
-        <T size={13} style={{ fontWeight: "500" }}>
+        <T size={13} medium>
           {keys[index]}
         </T>
       </Row>
@@ -445,7 +445,8 @@ export function TrendChart({ rows, lbs, scaleOnly = false, energy = false }) {
           size={28}
           adjustsFontSizeToFit
           numberOfLines={1}
-          style={{ marginTop: 5, fontWeight: "500" }}
+          medium
+          style={{ marginTop: 5 }}
         >
           {energy && value != null
             ? (sign && Math.round(value) > 0 ? "+" : "") + Math.round(value)

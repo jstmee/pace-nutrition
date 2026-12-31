@@ -8,6 +8,8 @@ import {
 } from "react-native";
 import X from "lucide-react-native/icons/x";
 import {
+  RowTitle,
+  CardTitle,
   Seg,
   Menu,
   Page,
@@ -33,21 +35,16 @@ function Setting({ name, value, edit }) {
   return (
     <Row>
       <Fill>
-        <T size={17}>{name}</T>
+        <RowTitle>{name}</RowTitle>
         <Hint>{value}</Hint>
       </Fill>
-      <Tap
+      <Btn
         label={"Edit " + name}
         onPress={() => edit(name)}
-        style={{
-          paddingVertical: 10,
-          paddingHorizontal: 18,
-          borderRadius: 26,
-          backgroundColor: C.field,
-        }}
+        style={{ paddingHorizontal: 18 }}
       >
-        <T bold>Edit</T>
-      </Tap>
+        Edit
+      </Btn>
     </Row>
   );
 }
@@ -61,7 +58,7 @@ function Choice({ name, description, onPress, active }) {
     >
       <Row>
         <Fill>
-          <T size={17}>{name}</T>
+          <RowTitle>{name}</RowTitle>
           <Hint>{description}</Hint>
         </Fill>
         <View
@@ -227,9 +224,9 @@ export function ExpenditureSettings({ initialEditor = null }) {
                   <X color={C.white} size={22} />
                 </Tap>
                 <Fill>
-                  <T bold size={19} style={{ textAlign: "center" }}>
+                  <CardTitle style={{ textAlign: "center" }}>
                     {editor}
-                  </T>
+                  </CardTitle>
                 </Fill>
                 <View style={{ width: 38 }} />
               </Row>
@@ -313,7 +310,7 @@ export function BMREquation() {
   function segment(title, key, options) {
     return (
       <>
-        <T bold>{title}</T>
+        <RowTitle>{title}</RowTitle>
         <Seg options={options} value={p[key]} set={(v) => update(key, v)} />
       </>
     );
@@ -385,7 +382,7 @@ export function BMREquation() {
       </Card>
       <H>Activity and history</H>
       <Card>
-        <T bold>Activity</T>
+        <RowTitle>Activity</RowTitle>
         <Seg
           options={activities}
           value={activities[factors.indexOf(p.activity)]}

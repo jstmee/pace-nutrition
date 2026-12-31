@@ -198,7 +198,7 @@ export function Dashboard() {
         >
           <Row gap={5}>
             <Scale size={16} color={C.green} />
-            <T size={13} color={C.green} style={{ fontWeight: "500" }}>
+            <T size={13} color={C.green} medium>
               Weigh in
             </T>
           </Row>

@@ -4,6 +4,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import {
   C,
   T,
+  RowTitle,
   H,
   Header,
   Fill,
@@ -122,9 +123,7 @@ export function ScaleHistory() {
             }}
           >
             <Fill style={{ gap: 4 }}>
-              <T size={16} bold>
-                {label(item.date, true)}
-              </T>
+              <RowTitle>{label(item.date, true)}</RowTitle>
               <T color={C.muted} size={12}>
                 {data.days[item.date].healthTime
                   ? "Health Connect"
