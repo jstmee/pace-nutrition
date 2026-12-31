@@ -199,6 +199,14 @@ async function main() {
     assert.equal(snapshot.days[d].weight, 80.2);
     assert.equal(snapshot.days[d].items.length, 3);
     snapshot.plans[0].start = shift(d, -30);
+    // Sparse history before the dense section, including isolated weigh-ins.
+    for (const [offset, weight] of [
+      [-1420, 68],
+      [-1240, 73],
+      [-1080, 66],
+    ]) {
+      snapshot.days[shift(d, offset)] = { weight, items: [] };
+    }
     range(shift(d, -22), 890).forEach((date, i) => {
       if (i % 4)
         snapshot.days[date] = {
@@ -206,7 +214,7 @@ async function main() {
           items: [],
         };
     });
-    for (const k of range(shift(d, -1), 21))
+    for (const k of range(shift(d, -1), 7))
       snapshot.days[k] = {
         weight: 80,
         items: [],
@@ -295,6 +303,21 @@ async function main() {
     await click("Dashboard");
     await click("Weight Trend");
     await expect("Data Quality");
+    const segments = await page
+      .getByLabel("Inspect weight chart")
+      .filter({ visible: true })
+      .locator("path[stroke-linejoin='round']")
+      .evaluateAll((paths) =>
+        paths.reduce(
+          (n, path) => n + (path.getAttribute("d").match(/L/g) || []).length,
+          0,
+        ),
+      );
+    assert.equal(
+      segments,
+      1420,
+      "trend connects every day between first and last weigh-ins",
+    );
     await screenshot("trend");
     await checkZoomButtons();
     await page
@@ -316,6 +339,7 @@ async function main() {
       .click();
     await click("Strategy");
     await click("Weekly check-in");
+    await expect("Last 7 days \u00b7 through yesterday");
     await expect("Ready to review");
     await screenshot("checkin");
     await click("Accept targets");

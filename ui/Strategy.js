@@ -505,23 +505,25 @@ export function Review() {
   return (
     <Page back title="Weekly check-in">
       <Card>
-        <Hint>Last 21 days · through yesterday</Hint>
+        <Hint>Last 7 days · through yesterday</Hint>
         <T bold size={24}>
           {r.reason ? "Holding" : "Ready to review"}
         </T>
         <Hint>
           {r.reason || "Compare your recent pace and intake with your plan."}
         </Hint>
-        {r.weeks.map((w, i) => (
-          <Row key={i}>
-            <Fill>
-              <T>Week {i + 1}</T>
-            </Fill>
-            <Hint>
-              {w.count} weights · {w.foodCount} food days
-            </Hint>
-          </Row>
-        ))}
+        <Row>
+          <Fill>
+            <T>
+              {label(r.start)} to {label(r.end)}
+            </T>
+          </Fill>
+          <Hint>{r.weightCount} paired weights</Hint>
+        </Row>
+        <Hint>
+          {r.logCount} of 7 food days complete. Partial and missing days are
+          excluded.
+        </Hint>
       </Card>
       {!!r.average && (
         <Card>
@@ -530,6 +532,12 @@ export function Review() {
           {!r.reason && (
             <>
               <T>Planned pace · {Math.round(r.desired * 100) / 100} kg/week</T>
+              <T>Weighted intake · {Math.round(r.weightedIntake)} kcal/day</T>
+              <Hint>
+                Recent complete days count more. Yesterday has twice the weight
+                of the first day. Pace uses smoothed weight change to estimate
+                maintenance.
+              </Hint>
               <T>Estimated expenditure · {Math.round(r.burn)} kcal</T>
             </>
           )}
@@ -549,9 +557,43 @@ export function Review() {
             </T>
             <Hint>
               {r.next * 7} kcal per week · {r.delta > 0 ? "+" : ""}
-              {r.delta} kcal/day. Based on reported intake and the change in
-              weekly median weight. Changes are damped and capped at 100
-              kcal/day.
+              {r.delta} kcal/day.
+            </Hint>
+            <Hint>
+              {Math.abs(r.rate - r.desired) < 0.005
+                ? "Your weight change matches your goal."
+                : plan.mode === "Gain"
+                  ? r.rate < r.desired
+                    ? "You gained less than planned."
+                    : "You gained faster than planned."
+                  : plan.mode === "Lose"
+                    ? r.rate > r.desired
+                      ? "You lost less than planned."
+                      : "You lost faster than planned."
+                    : "Your weight is drifting from the planned pace."}{" "}
+              {Math.abs(r.average - plan.kcal) >= 40 &&
+                "Your logged intake averaged " +
+                  Math.round(Math.abs(r.average - plan.kcal)) +
+                  " kcal/day " +
+                  (r.average > plan.kcal ? "above" : "below") +
+                  " your target. "}
+              Your estimated maintenance and goal pace give a budget of{" "}
+              {r.proposal} kcal/day.
+            </Hint>
+            <Hint>
+              {r.confidence} confidence based on logging coverage, weigh-in
+              spacing and sensitivity to individual readings.{" "}
+              {r.conflict
+                ? "Your logged intake suggests a target change opposite to what your progress needs. Keep your current target and check your logs before the next review."
+                : r.delta === 0
+                  ? "The budget is within 40 kcal of your target, so it stays the same."
+                  : "Pace applies " +
+                    r.fraction * 100 +
+                    "% of the difference between your target and this budget, capped at 100 kcal/day."}
+            </Hint>
+            <Hint>
+              A single week can reflect temporary fluctuations. Review the
+              estimate before accepting.
             </Hint>
             <Macros values={macroTargets(r.next, plan)} />
           </Card>

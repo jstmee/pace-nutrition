@@ -301,7 +301,7 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
                 key={i}
                 d={d}
                 stroke={ink}
-                opacity={0.45 + i * 0.1375}
+                opacity={0.58 + i * 0.105}
                 strokeWidth={scaleOnly ? 1.5 : 2.2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -311,7 +311,7 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
           {active[1] &&
             points.map(
               (p, i) =>
-                (points.length <= 31 ||
+                ((!p.interpolated && points.length <= 31) ||
                   (!scaleOnly &&
                     (!i || distance(points[i - 1].date, p.first) > 1) &&
                     (!points[i + 1] ||
@@ -408,7 +408,9 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
                   ? interval === "D"
                     ? "Scale Weight"
                     : "Scale average"
-                  : "Trend Weight"
+                  : selected.interpolated
+                    ? "Interpolated"
+                    : "Trend Weight"
                 : "Average",
               selected ? selected.value : model.average,
             )}

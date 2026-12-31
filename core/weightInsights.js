@@ -1,5 +1,5 @@
 const { distance, shift, weekday } = require("./dates");
-const { trend, pace } = require("./coach");
+const { trend, pace, weeklyRate } = require("./coach");
 
 function history(days, today) {
   const first =
@@ -51,13 +51,41 @@ function windowStart(end, period, first) {
   return shift(start.toISOString().slice(0, 10), Math.min(d.getUTCDate(), max));
 }
 const mean = (rows, key) => rows.reduce((s, x) => s + x[key], 0) / rows.length;
+// Bridge only closed gaps for display. Work on the full calendar before zoom
+// or grouping so even a window entirely inside a gap has the same curve.
+function continuousTrend(rows) {
+  const chart = rows.slice();
+  let left = -1;
+  for (let right = 0; right < rows.length; right++) {
+    const row = rows[right];
+    if (row.value == null || row.holding) continue;
+    if (left >= 0 && right > left + 1) {
+      const from = rows[left].value;
+      for (let i = left + 1; i < right; i++) {
+        const t = (i - left) / (right - left);
+        // Smoothstep keeps the join within its endpoints without overshoot.
+        const value = from + (row.value - from) * t * t * (3 - 2 * t);
+        chart[i] = {
+          ...rows[i],
+          value,
+          interpolated: true,
+          holding: false,
+          quality: 0,
+          noise: 0,
+        };
+      }
+    }
+    left = right;
+  }
+  return chart;
+}
 function chartData(rows, period, interval, scaleOnly = false, bounds) {
   const end = bounds?.end ?? rows.at(-1).date;
   const start =
     bounds?.start ??
     windowStart(end, period, rows.find((x) => x.raw != null)?.date || end);
   // Only measured dates count toward scale averages and changes.
-  const selected = rows.filter(
+  const selected = (scaleOnly ? rows : continuousTrend(rows)).filter(
     (x) =>
       x.date >= start && x.date <= end && (scaleOnly ? x.raw : x.value) != null,
   );
@@ -84,6 +112,7 @@ function chartData(rows, period, interval, scaleOnly = false, bounds) {
       noise: mean(group, "noise"),
       quality: mean(group, "quality"),
       holding: group.every((x) => x.holding),
+      interpolated: group.some((x) => x.interpolated),
     };
   });
   return {
@@ -96,35 +125,12 @@ function chartData(rows, period, interval, scaleOnly = false, bounds) {
   };
 }
 
-// Fit a weighted line to measured days in the last three weeks.
-// Require observations spanning at least two weeks before reporting a rate.
+// Weight-only insight includes today. Coaching uses completed food days through yesterday.
 function insights(rows, plan) {
   const current = rows.at(-1).value;
-  const recent = rows
-    .slice(-21)
-    .map((x, i) => ({ ...x, i }))
-    .filter((x) => x.raw != null && x.value != null);
-  let weekly = null;
-  if (
-    current != null &&
-    recent.length >= 6 &&
-    recent.at(-1).i - recent[0].i >= 14
-  ) {
-    let w = 0,
-      x = 0,
-      y = 0,
-      xx = 0,
-      xy = 0;
-    for (const { i, value } of recent) {
-      const weight = 1 + i / 10;
-      w += weight;
-      x += weight * i;
-      y += weight * value;
-      xx += weight * i * i;
-      xy += weight * i * value;
-    }
-    weekly = (7 * (w * xy - x * y)) / (w * xx - x * x);
-  }
+  const recent = rows.slice(-7).filter((x) => x.raw != null);
+  const weekly =
+    current != null && recent.length >= 3 ? weeklyRate(recent) : null;
   const projection =
     current == null || !plan ? null : current + (pace(current, plan) * 30) / 7;
   return {

@@ -152,10 +152,10 @@ test("rolling histories cannot see the future", () => {
   expect(review(s, date)).toEqual(first);
 });
 
-test("irregular weigh-ins use actual center dates", () => {
+test("irregular weigh-ins use actual calendar intervals", () => {
   const s = history(0.35);
   const dates = range(end, 21);
-  for (const i of [0, 1, 2, 3, 17, 18, 19, 20]) delete s.days[dates[i]].weight;
+  for (const i of [15, 16, 18, 19]) delete s.days[dates[i]].weight;
   expect(review(s, date).rate).toBeCloseTo(0.35, 7);
 });
 test("sparse weights and safe re-entry", () => {
@@ -163,7 +163,7 @@ test("sparse weights and safe re-entry", () => {
   for (const d of range(end, 5)) delete s.days[d].weight;
   expect(review(s, date).next).toBeUndefined();
   s.days[end].weight = 80;
-  expect(review(s, date).next).toBe(2500);
+  expect(review(s, date)).toMatchObject({ confidence: "Limited", next: 2455 });
 });
 test("the maintenance boundary includes 0.7 kg", () => {
   expect(pace(80.7, { mode: "Maintain", target: 80 })).toBe(0);
@@ -182,7 +182,7 @@ test("static and unstable evidence do not propose targets", () => {
   s.plans[0].static = true;
   expect(review(s, date).reason).toMatch(/Static/);
   s.plans[0].static = false;
-  for (const d of range(end, 7)) s.days[d].weight = 85;
+  for (const d of range(end, 3)) s.days[d].weight = 85;
   expect(review(s, date).reason).toMatch(/Unstable/);
 });
 test("goal completion and individual-day bounds hold", () => {
@@ -193,4 +193,76 @@ test("goal completion and individual-day bounds hold", () => {
   s.plans[0].mode = "Lose";
   s.plans[0].offsets = [-900, 150, 150, 150, 150, 150, 150];
   expect(review(s, date).next).toBeUndefined();
+});
+
+test("first review needs only one week and ignores contradictory older records", () => {
+  const s = history();
+  s.plans[0].start = shift(date, -7);
+  for (const d of range(shift(date, -8), 14)) {
+    s.days[d].weight = 70;
+    s.days[d].override.kcal = 3800;
+  }
+  const result = review(s, date);
+  expect(result).toMatchObject({
+    start: shift(date, -7),
+    end,
+    logCount: 7,
+    weightCount: 7,
+    average: 2400,
+    rate: 0,
+    burn: 2400,
+    proposal: 2620,
+    next: 2500,
+  });
+  s.days = Object.fromEntries(range(end, 7).map((d) => [d, s.days[d]]));
+  expect(review(s, date)).toEqual(result);
+  s.reviews = [{ date: shift(date, -6) }];
+  expect(review(s, date).next).toBeUndefined();
+  s.reviews = [{ date: shift(date, -7) }];
+  expect(review(s, date).next).toBe(2500);
+});
+test("one influential reading in a sparse week holds coaching", () => {
+  const s = history();
+  for (const d of range(shift(end, -1), 4)) delete s.days[d].weight;
+  s.days[shift(end, -5)].weight = 84;
+  expect(review(s, date).reason).toMatch(/Unstable/);
+});
+test("the latest week alone can reverse a recommendation", () => {
+  const s = history(0.5);
+  expect(review(s, date).delta).toBe(-100);
+  for (const d of range(end, 7)) s.days[d].weight = 81;
+  expect(review(s, date).delta).toBe(100);
+});
+
+test.each([
+  ["Gain", 85, 2800],
+  ["Lose", 75, 2000],
+])("hold conflicting %s adjustments", (mode, target, kcal) => {
+  const s = history();
+  Object.assign(s.plans[0], { mode, target, kcal });
+  expect(review(s, date)).toMatchObject({
+    conflict: true,
+    next: kcal,
+    delta: 0,
+  });
+});
+test("recent complete days carry more weight and missing days carry none", () => {
+  const s = history();
+  s.days[end].override.kcal += 630;
+  expect(review(s, date)).toMatchObject({
+    average: 2490,
+    weightedIntake: 2520,
+    burn: 2520,
+  });
+  s.days[shift(end, -6)].status = "partial";
+  s.days[shift(end, -6)].override.kcal = 9000;
+  expect(review(s, date).burn).toBeCloseTo(2400 + (630 * 12) / 57);
+});
+test("a noisy week uses smoothing while preserving a steady slope", () => {
+  const s = history();
+  s.days[end].weight += 0.3;
+  const r = review(s, date);
+  expect(r.rate).toBeGreaterThan(0);
+  expect(r.rate).toBeLessThan(0.3);
+  expect(r.confidence).toBe("Higher");
 });

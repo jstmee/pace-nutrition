@@ -117,7 +117,7 @@ function Details({ rows, lbs, unit, plan }) {
       "Weekly Weight Change",
       weight(weekly),
       unit + " per week",
-      "Your weekly rate of change over the past three weeks, with more weight given to recent weigh-ins.",
+      "Based on scale readings from the last seven days including today. Check-ins use only complete food days through yesterday.",
     ],
     [
       "Energy Insight",
@@ -173,7 +173,7 @@ function Details({ rows, lbs, unit, plan }) {
   );
 }
 const help =
-  "Trend weight smooths daily fluctuations. New weigh-ins can revise earlier estimates. Tap the chart for values or tap a legend item to hide it.\n\nThe shaded band shows the average distance from scale readings to the trend within seven days on either side. Brighter lines mean more nearby readings. Squares mark a held estimate for up to six days.\n\nWeekly change needs six readings spanning at least two weeks in the last 21 days. Energy uses a rough conversion of 7,700 kcal per kg. These estimates do not adjust your targets.";
+  "Trend weight smooths daily fluctuations. New weigh-ins can revise earlier estimates. Tap the chart for values or tap a legend item to hide it.\n\nThe shaded band shows the average distance from scale readings to the trend within seven days on either side. Brighter lines mean more nearby readings. Fainter lines across long gaps interpolate between trend estimates. These estimates count in chart averages only. Squares mark a held estimate for up to six days after your latest reading.\n\nWeekly change needs three readings in the last seven days. Energy uses a rough conversion of 7,700 kcal per kg. These estimates do not adjust your targets.";
 export function History() {
   const { data, today, open, setDate, notify, plan } = useApp();
   const lbs = data.lbs,

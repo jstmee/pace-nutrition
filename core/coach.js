@@ -53,34 +53,41 @@ function daily(plan, date) {
 function planAt(state, date) {
   return [...state.plans].reverse().find((p) => p.start <= date) || null;
 }
-const { trend } = require("./trend");
+const { trend, smoothedRate } = require("./trend");
+// Median of pairwise slopes (Theil-Sen). Use real calendar intervals,
+// so a missing day never turns a two-day change into a one-day change.
+function medianRate(points) {
+  const slopes = [];
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const days = distance(points[i].date, points[j].date);
+      slopes.push(((points[j].raw - points[i].raw) * 7) / days);
+    }
+  }
+  return median(slopes);
+}
+
+function weeklyRate(points) {
+  return smoothedRate(points, medianRate(points));
+}
+
 function analyze(days, end) {
-  const weeks = [-14, -7, 0].map((offset) => {
-    const dates = range(shift(end, offset), 7);
-    const logged = dates.filter((d) => complete(days[d]));
-    const weighed = logged.filter((d) => days[d].weight);
-    const weights = weighed.map((d) => days[d].weight);
-    const logs = logged.map((d) => intake(days[d]).kcal);
-    return {
-      weight: weights.length ? median(weights) : null,
-      center: weights.length
-        ? median(weighed.map((d) => distance(end, d)))
-        : null,
-      count: weights.length,
-      foodCount: logs.length,
-      energy: logs.length ? mean(logs) : null,
-    };
-  });
+  const dates = range(end, 7);
+  const logged = dates.filter((d) => complete(days[d]));
+  const points = logged
+    .filter((d) => days[d].weight)
+    .map((date) => ({ date, raw: days[date].weight }));
   const result = {
-    weeks,
-    weightCount: weeks.reduce((s, w) => s + w.count, 0),
-    logCount: weeks.reduce((s, w) => s + w.foodCount, 0),
+    start: dates[0],
+    end,
+    weightCount: points.length,
+    logCount: logged.length,
   };
-  if (weeks.some((w) => w.count < 3 || w.foodCount < 5))
+  if (points.length < 3 || logged.length < 5)
     return {
       ...result,
       reason:
-        "Each week needs 5 complete food days, including 3 with weigh-ins.",
+        "Log 5 complete food days in the last 7, including 3 with weigh-ins.",
     };
   if (!complete(days[end]))
     return {
@@ -88,21 +95,45 @@ function analyze(days, end) {
       reason:
         "Waiting for a complete day. Partial and missing days do not update maintenance.",
     };
-  const [a, b, c] = weeks;
-  // A late first week and early final week can be less than 14 days apart.
-  const rate = ((c.weight - a.weight) * 7) / (c.center - a.center);
-  const average = mean(weeks.map((w) => w.energy));
-  const burn = average - (rate * 7700) / 7;
-  const info = { ...result, average, rate, burn, kg: c.weight };
-  if (
-    Math.abs(rate) > 0.012 * c.weight ||
-    Math.abs(b.weight - (a.weight + c.weight) / 2) > 0.012 * c.weight ||
-    burn < 1200 ||
-    burn > 5500
-  )
+  const kg = median(points.map((p) => p.raw));
+  const rate = weeklyRate(points);
+  const average = mean(logged.map((d) => intake(days[d]).kcal));
+  // Linear recency weights from 1 to 2, normalized over complete days only.
+  const weights = logged.map((d) => 12 - distance(d, end));
+  const weightedIntake =
+    logged.reduce((sum, d, i) => sum + weights[i] * intake(days[d]).kcal, 0) /
+    weights.reduce((sum, weight) => sum + weight, 0);
+  const burn = weightedIntake - (rate * 7700) / 7;
+  const limit = 0.012 * kg;
+  const influence = Math.max(
+    ...points.map((_, i) =>
+      Math.abs(medianRate(points.filter((_, j) => j !== i)) - rate),
+    ),
+  );
+  const sensitive = influence > limit;
+  const span = distance(points[0].date, points.at(-1).date);
+  const confidence =
+    points.length >= 5 &&
+    logged.length >= 6 &&
+    span >= 5 &&
+    influence <= limit / 2
+      ? "Higher"
+      : "Limited";
+  const info = {
+    ...result,
+    average,
+    weightedIntake,
+    rate,
+    burn,
+    kg,
+    confidence,
+  };
+  if (sensitive || Math.abs(rate) > limit || burn < 1200 || burn > 5500)
     return {
       ...info,
-      reason: "Unstable data. Review your recent weights and food logs.",
+      reason: sensitive
+        ? "Unstable data. One weigh-in changes the estimate too much. Check your readings or log more days."
+        : "Unstable data. Review your recent weights and food logs.",
     };
   return info;
 }
@@ -153,11 +184,16 @@ function review(state, date) {
     return hold("Goal reached. Review your goal before continuing.");
   const desired = pace(evidence.kg, plan);
   const proposal = budget(evidence.burn, evidence.kg, plan);
-  // Dampen large swings. Never automatically apply a proposal.
+  // The difference between planned and observed pace already contributes
+  // to the budget via burn. Do not add the same energy adjustment twice.
+  const paceGap = desired - evidence.rate;
+  const difference = proposal - plan.kcal;
+  const conflict = Math.abs(paceGap) >= 0.005 && paceGap * difference < 0;
+  const fraction = evidence.confidence === "Higher" ? 0.5 : 0.25;
   const delta =
-    Math.abs(proposal - plan.kcal) < 40
+    conflict || Math.abs(difference) < 40
       ? 0
-      : clamp(Math.round((proposal - plan.kcal) * 0.5), -100, 100);
+      : clamp(Math.round(difference * fraction), -100, 100);
   const next = plan.kcal + delta;
   if (
     next < 1500 ||
@@ -170,7 +206,16 @@ function review(state, date) {
     )
   )
     return hold("Outside preview limits. Review the program manually.");
-  return { ...evidence, desired, next, delta };
+  return {
+    ...evidence,
+    desired,
+    proposal,
+    paceGap,
+    conflict,
+    fraction,
+    next,
+    delta,
+  };
 }
 module.exports = {
   mean,
@@ -183,6 +228,7 @@ module.exports = {
   daily,
   planAt,
   trend,
+  weeklyRate,
   analyze,
   maintenanceHistory,
   review,

@@ -123,4 +123,16 @@ function trend(days, end, length = 30, asOf = end) {
   }
   return rows;
 }
-module.exports = { trend };
+// Smooth departures from a robust straight line. Applying the speed penalty
+// directly to a seven-day series would flatten even a steady linear gain.
+function smoothedRate(points, baseline) {
+  const samples = points.map(({ date, raw }) => {
+    const day = distance(points[0].date, date);
+    return { day, kg: raw - (baseline * day) / 7 };
+  });
+  const residual = estimate(samples);
+  const correction =
+    ((residual.at(-1) - residual[0]) * 7) / (residual.length - 1);
+  return baseline + (Math.abs(correction) < 1e-8 ? 0 : correction);
+}
+module.exports = { trend, smoothedRate };

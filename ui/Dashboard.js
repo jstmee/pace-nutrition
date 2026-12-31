@@ -313,7 +313,7 @@ export function Dashboard() {
               : latest.held
                 ? "Held · " + label(latest.asOf)
                 : latest.burn
-                  ? "21-day estimate"
+                  ? "7-day estimate"
                   : plan
                     ? "Starting estimate"
                     : "Needs complete days"
@@ -607,9 +607,9 @@ export function Energy() {
           </T>
         )}
         <Hint>
-          Each of the last three weeks needs five complete days including three
-          with weigh-ins. Missing and partial days are excluded. A confirmed
-          fast counts as zero.
+          The last seven days through yesterday need five complete days,
+          including yesterday, and three with weigh-ins. Missing and partial
+          days are excluded. A confirmed fast counts as zero.
         </Hint>
       </Card>
       {Object.values(data.days).some(

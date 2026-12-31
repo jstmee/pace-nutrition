@@ -51,7 +51,7 @@ test("rate, energy and projection use different inputs", () => {
   expect(result.projection).toBeCloseTo(
     result.current * (1 + (0.005 * 30) / 7),
   );
-  expect(insights(sample.slice(-10), null).weekly).toBeNull();
+  expect(insights(sample.slice(-2), null).weekly).toBeNull();
 });
 test("gaps have no fake measurements and carry lower confidence", () => {
   const curve = history(
@@ -98,4 +98,43 @@ test("scale charts leave absent data empty and show one valid weight without a c
   );
   expect(lone.average).toBe(72.35);
   expect(lone.difference).toBeNull();
+});
+
+test("long gaps in sparse manual and synced history stay connected at every zoom", () => {
+  const days = {
+    [dates[0]]: { weight: 72 },
+    [dates[42]]: { weight: 68, healthTime: 123 },
+    [dates[92]]: { weight: 70 },
+  };
+  const full = history(days, end);
+  const before = JSON.stringify(full);
+  const daily = chartData(full, "All", "D");
+  expect(daily.points).toHaveLength(99);
+  expect(daily.points[21]).toMatchObject({
+    value: 70,
+    raw: null,
+    quality: 0,
+    interpolated: true,
+    holding: false,
+  });
+  expect(daily.points[67].value).toBeCloseTo(69);
+  expect(daily.points.filter((p) => p.holding)).toHaveLength(6);
+  expect(daily.points.at(-1).date).toBe(dates[98]);
+  const zoom = chartData(full, "All", "D", false, {
+    start: dates[14],
+    end: dates[28],
+  });
+  expect(zoom.points).toEqual(daily.points.slice(14, 29));
+  for (const interval of ["D", "W", "M"]) {
+    const model = chartData(full, "All", interval);
+    expect(model.average).toBeCloseTo(daily.average);
+    model.points
+      .slice(1)
+      .forEach((p, i) => expect(p.first).toBe(shift(model.points[i].date, 1)));
+  }
+  expect(chartData(full, "All", "D", true).points.map((p) => p.value)).toEqual([
+    72, 68, 70,
+  ]);
+  expect(JSON.stringify(full)).toBe(before);
+  expect(insights(full, null).current).toBeNull();
 });
