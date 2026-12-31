@@ -26,7 +26,7 @@ import {
   round,
   useApp,
 } from "./kit";
-import { shift, label, distance, week, range } from "../core/dates";
+import { shift, label, week, range } from "../core/dates";
 import {
   startBurn,
   maintenanceHistory,
@@ -40,6 +40,8 @@ import {
   daily,
   macroTargets,
 } from "../core/coach";
+import { checkInStatus, automaticCheck, undoAutomatic } from "../core/checkIn";
+import { expenditure } from "../core/expenditure";
 import { number } from "../core/food";
 const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 function Program({ p }) {
@@ -102,15 +104,39 @@ function Program({ p }) {
   );
 }
 export function Strategy() {
-  const { plan: p, data, open, today } = useApp();
+  const {
+    plan: p,
+    data,
+    open,
+    today,
+    change,
+    confirm,
+    undoCheckIn,
+    home,
+    setDate,
+  } = useApp();
   const kg = trend(data.days, today, 1)[0].value || p?.weight;
-  const wait = p
-    ? Math.max(
-        0,
-        7 - distance(p.start, today),
-        7 - distance(data.reviews.at(-1)?.date || p.start, today),
-      )
-    : 7;
+  const status = checkInStatus(data, today);
+  const { wait } = status;
+  const fixed = fixedAt(data, today) != null;
+  const maintenance = React.useMemo(
+    () => expenditure(data, today, false, 1)[0],
+    [data.days, data.plans, data.expenditureSettings, today],
+  );
+  const pending = React.useMemo(
+    () => (data.autoReview ? automaticCheck(data, today) : null),
+    [data, today],
+  );
+  const previous = data.reviews.at(-1);
+  const missing = status.incomplete?.at(-1);
+  function toggleAuto() {
+    if (data.autoReview) change({ autoReview: false });
+    else
+      confirm(
+        "Allow Pace to apply eligible weekly proposals while the app is open? Your daily average can change by up to 100 kcal each week, starting today if due. You can undo a change the same day in Strategy.",
+        () => change({ autoReview: true }),
+      );
+  }
   const days = p ? eta(kg, p) : null;
   return (
     <Page title="Strategy">
@@ -131,6 +157,91 @@ export function Strategy() {
       </Card>
       {p && (
         <>
+          <Card>
+            <Row>
+              <Fill>
+                <CardTitle>Weekly adjustments</CardTitle>
+              </Fill>
+              <Btn
+                small
+                onPress={toggleAuto}
+                disabled={fixed && !data.autoReview}
+              >
+                {data.autoReview ? "Turn off" : "Enable auto"}
+              </Btn>
+            </Row>
+            <T bold>
+              {fixed
+                ? "Paused · Static mode"
+                : data.autoReview
+                  ? "Automatic"
+                  : "Manual approval"}
+            </T>
+            <Hint>
+              {fixed
+                ? "Switch to Dynamic under Expenditure settings to resume."
+                : data.autoReview
+                  ? pending.reason ||
+                    "Ready to apply when you return to a main tab."
+                  : "Check-ins are available every seven days. Enable auto to apply high-confidence changes when Pace is open."}
+            </Hint>
+            <Hint>
+              {status.logged}/7 complete days · {status.weighed} paired weights
+              through yesterday
+            </Hint>
+            {missing && !fixed && (
+              <Btn
+                small
+                onPress={() => {
+                  setDate(missing);
+                  home(1);
+                }}
+              >
+                Review food log · {label(missing)}
+              </Btn>
+            )}
+            {previous?.automatic && (
+              <>
+                <T bold>
+                  {previous.undone ? "Undone" : "Automatic check-in"} ·{" "}
+                  {label(previous.date)}
+                </T>
+                <Hint>
+                  {previous.before} → {previous.after} kcal/day
+                </Hint>
+              </>
+            )}
+            {undoAutomatic(data, today) && (
+              <Btn
+                onPress={() =>
+                  confirm(
+                    "Restore your previous targets and turn off automatic changes?",
+                    () => undoCheckIn(today),
+                  )
+                }
+              >
+                Undo today's change
+              </Btn>
+            )}
+          </Card>
+          <Card onPress={() => open("Energy")}>
+            <CardTitle>Estimated maintenance</CardTitle>
+            <T bold size={24}>
+              {maintenance.value == null
+                ? "Waiting for data"
+                : Math.round(maintenance.value) + " kcal/day"}
+            </T>
+            <Hint>
+              {maintenance.status}
+              {maintenance.asOf && !fixed
+                ? " · Logs through " + label(maintenance.asOf, true)
+                : ""}
+            </Hint>
+            <Hint>
+              Daily target · {daily(p, today).kcal} kcal today · {p.kcal} kcal
+              on average
+            </Hint>
+          </Card>
           <H>In progress</H>
           <Card>
             <CardTitle>Weekly program</CardTitle>
@@ -343,6 +454,7 @@ export function Goal({ edit }) {
       days[today] = { items: [], ...days[today], weight: p.weight };
     change({
       plans: [...data.plans, p],
+      autoReview: false,
       days,
       ...(data.expenditureSettings?.modes?.length
         ? {
@@ -494,8 +606,8 @@ export function Goal({ edit }) {
             <Program p={result} />
           </Card>
           <Hint>
-            This replaces your active program from today. Weekly recommendations
-            always require your decision.
+            This replaces your active program from today. Automatic changes
+            start off. Enable them in Strategy after saving.
           </Hint>
         </>
       )}
@@ -503,33 +615,10 @@ export function Goal({ edit }) {
   );
 }
 export function Review() {
-  const { data, plan, today, change, close, open, confirm } = useApp();
+  const { data, plan, today, checkIn, close, open, confirm } = useApp();
   const r = review(data, today);
   function decide(accept) {
-    const after = accept ? r.next : plan.kcal;
-    const entry = {
-      date: today,
-      before: plan.kcal,
-      after,
-      accepted: accept,
-      evidence: r,
-    };
-    change({
-      reviews: [...data.reviews, entry],
-      plans: accept
-        ? [
-            ...data.plans,
-            {
-              ...plan,
-              static: false,
-              start: today,
-              kcal: after,
-              burn: Math.round(r.burn),
-              source: "Weekly review",
-            },
-          ]
-        : data.plans,
-    });
+    checkIn(today, accept, false, r.next);
     close();
   }
   return (
@@ -657,11 +746,27 @@ export function Review() {
       {[...data.reviews].reverse().map((x) => (
         <Card key={x.date}>
           <T bold>
-            {label(x.date, true)} · {x.accepted ? "Accepted" : "Kept current"}
+            {label(x.date, true)} ·{" "}
+            {x.undone
+              ? "Undone"
+              : x.automatic
+                ? "Automatic"
+                : x.accepted
+                  ? "Accepted"
+                  : "Kept current"}
           </T>
           <Hint>
             {x.before} → {x.after} kcal/day
           </Hint>
+          {x.automatic && x.evidence && (
+            <Hint>
+              {x.evidence.logCount} complete days · {x.evidence.weightCount}{" "}
+              weights · {Math.round(x.evidence.rate * 100) / 100} kg/week vs{" "}
+              {Math.round(x.evidence.desired * 100) / 100} planned · weekly
+              expenditure {Math.round(x.evidence.burn)} kcal/day · longer
+              estimate {x.evidence.maintenance} kcal/day
+            </Hint>
+          )}
         </Card>
       ))}
     </Page>

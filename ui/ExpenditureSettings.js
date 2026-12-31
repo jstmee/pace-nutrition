@@ -119,7 +119,7 @@ export function ExpenditureSettings({ initialEditor = null }) {
       ? [
           [
             "Dynamic (Recommended)",
-            "Update expenditure from complete food logs and weigh-ins. Weekly proposals require your approval.",
+            "Update expenditure from complete food logs and weigh-ins. Choose automatic or manual check-ins in Strategy.",
           ],
           [
             "Static",

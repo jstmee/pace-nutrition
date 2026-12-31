@@ -158,6 +158,7 @@ export default function Home() {
     [message, msg] = useState(null),
     [plate, setPlate] = useState([]);
   const last = stack.at(-1);
+  const failedCheck = React.useRef(null);
   const close = () => {
     Keyboard.dismiss();
     nav((s) => s.slice(0, -1));
@@ -185,6 +186,56 @@ export default function Home() {
     store.init();
   }, []);
   const loaded = !!data;
+  // Apply only in the foreground, after edits and modal decisions are closed.
+  // Read the live store at execution time so sync or a second effect cannot
+  // overwrite a newer plan. No native background scheduling is required.
+  useEffect(() => {
+    if (
+      !data?.autoReview ||
+      last ||
+      message ||
+      (failedCheck.current?.data === data &&
+        failedCheck.current.today === today)
+    )
+      return;
+    let timer;
+    function schedule(status) {
+      clearTimeout(timer);
+      if (status === "active")
+        timer = setTimeout(() => {
+          if (AppState.currentState !== "active" || localDay() !== today)
+            return;
+          try {
+            const entry = useStore.getState().checkIn(today, true, true);
+            if (entry)
+              msg({
+                text:
+                  entry.before === entry.after
+                    ? "Weekly check-in finished. Your daily average stays at " +
+                      entry.after +
+                      " kcal."
+                    : "Weekly check-in changed your daily average from " +
+                      entry.before +
+                      " to " +
+                      entry.after +
+                      " kcal. See Strategy for details or undo today.",
+              });
+          } catch (e) {
+            // Do not retry a failed write in a loop.
+            failedCheck.current = { data, today };
+            msg({
+              text: "Pace could not save your check-in. Review it manually in Strategy. Your targets are unchanged.",
+            });
+          }
+        }, 2500);
+    }
+    schedule(AppState.currentState);
+    const sub = AppState.addEventListener("change", schedule);
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [data, today, last, message]);
   useEffect(() => {
     if (loaded) return watchWeights();
   }, [loaded]);

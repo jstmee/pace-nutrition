@@ -35,7 +35,17 @@ import {
 } from "./kit";
 import { SearchBar, WeekStrip } from "./Dashboard";
 import { label, now, validDay, shift } from "../core/dates";
-import { uid, number, sum, scale, portion, intake, recipe } from "../core/food";
+import {
+  uid,
+  number,
+  sum,
+  scale,
+  portion,
+  intake,
+  recipe,
+  repeatFoods,
+  plateTotal,
+} from "../core/food";
 function desc(v) {
   return [
     round(v.kcal) + " kcal",
@@ -72,7 +82,19 @@ function FoodRow({ food, values = food.values, caption, onPress, right }) {
   );
 }
 export function Log() {
-  const { date, today, log, targets, open, day, confirm } = useApp();
+  const { data, date, today, log, targets, open, day, setPlate, plate } =
+    useApp();
+  const previous = data.days[shift(date, -1)];
+  const canRepeat =
+    previous?.items?.length > 0 &&
+    !previous.override &&
+    previous.status !== "fast";
+  const total = intake(log);
+  const remaining = targets ? round(targets.kcal - total.kcal) : null;
+  function copy(items) {
+    setPlate([...plate, ...items]);
+    open("Plate");
+  }
   const groups = {};
   for (const item of [...log.items].sort((a, b) =>
     a.time.localeCompare(b.time),
@@ -99,7 +121,17 @@ export function Log() {
       <Dates />
       <WeekStrip />
       <Card>
-        <Macros values={intake(log)} targets={targets} />
+        <Row>
+          <Fill>
+            <CardTitle>{round(total.kcal)} kcal logged</CardTitle>
+          </Fill>
+          {remaining != null && (
+            <T color={C.secondary}>
+              {Math.abs(remaining)} kcal {remaining < 0 ? "over" : "left"}
+            </T>
+          )}
+        </Row>
+        <Macros values={total} targets={targets} />
         {log.override && <Hint>Daily totals replace itemized intake.</Hint>}
       </Card>
       {log.override && (
@@ -107,7 +139,9 @@ export function Log() {
           <CardTitle>Daily totals</CardTitle>
           <Hint>
             {log.status === "complete"
-              ? "Included in maintenance estimates."
+              ? date === today
+                ? "Finished. Included in tomorrow’s estimates."
+                : "Included in maintenance estimates."
               : "Excluded from maintenance until you finish this day."}
           </Hint>
           {Object.keys(log.override).length > 4 && (
@@ -123,13 +157,16 @@ export function Log() {
               {log.status === "fast"
                 ? "Confirmed fast"
                 : log.status === "complete"
-                  ? "Included in reviews"
+                  ? date === today
+                    ? "Finished · counts tomorrow"
+                    : "Included in reviews"
                   : "Incomplete · excluded from reviews"}
             </Hint>
           </Fill>
           {(log.items.length > 0 || log.override) && (
             <Btn
               small
+              disabled={log.status !== "complete" && total.kcal <= 0}
               onPress={() =>
                 day(date, {
                   status: log.status === "complete" ? "partial" : "complete",
@@ -141,6 +178,11 @@ export function Log() {
           )}
         </Row>
       )}
+      {canRepeat && (
+        <Btn onPress={() => copy(repeatFoods(previous))}>
+          Copy previous day to plate
+        </Btn>
+      )}
       {!log.items.length && !log.override && (
         <Card>
           <H>{log.status === "fast" ? "Fasting day" : "No foods logged yet"}</H>
@@ -149,6 +191,11 @@ export function Log() {
             Add food
           </Btn>
         </Card>
+      )}
+      {log.override && !!log.items.length && (
+        <Hint>
+          Itemized entries below are excluded while daily totals are active.
+        </Hint>
       )}
       {Object.keys(groups)
         .sort()
@@ -161,8 +208,14 @@ export function Log() {
               >
                 {hour}:00 +
               </Btn>
+              <Btn
+                small
+                onPress={() => copy(repeatFoods({ items: groups[hour] }))}
+              >
+                Repeat
+              </Btn>
               <Fill />
-              <T size={12} bold>
+              <T style={{ flexShrink: 1 }} size={12} bold>
                 {desc(sum(groups[hour].map((i) => i.values)))}
               </T>
             </Row>
@@ -254,13 +307,16 @@ export function DayEdit() {
       status:
         mode === "Fast"
           ? "fast"
-          : override && date <= today
-            ? log.status === "partial"
-              ? "partial"
-              : "complete"
-            : !log.override && log.status === "complete"
-              ? "complete"
-              : "partial",
+          : log.status === "complete" &&
+              date <= today &&
+              (mode === "Foods"
+                ? !log.override
+                : !!log.override &&
+                  Object.keys({ ...override, ...log.override }).every(
+                    (k) => override[k] === log.override[k],
+                  ))
+            ? "complete"
+            : "partial",
     });
     close();
   }
@@ -301,7 +357,7 @@ export function DayEdit() {
         {mode === "Fast"
           ? "Count this as a confirmed zero-energy day."
           : mode === "Override"
-            ? "These values replace the food totals for this day."
+            ? "These values replace food totals. Finish the day in Food Log after saving changes."
             : "Use the logged items. Finish the day in Food Log to include it in reviews."}
       </Hint>
       {mode === "Override" && (
@@ -896,6 +952,8 @@ function checkTime(t) {
 export function Plate() {
   const { plate, setPlate, date, log, open, day, home, targets, confirm } =
     useApp();
+  const projected = plateTotal(log, plate);
+  const remaining = targets ? round(targets.kcal - projected.kcal) : null;
   function commit() {
     if (!plate.length) return;
     const save = () => {
@@ -926,7 +984,26 @@ export function Plate() {
     >
       <Dates />
       <Card>
-        <Macros values={sum(plate.map((p) => p.values))} targets={targets} />
+        <CardTitle>On this plate</CardTitle>
+        <Macros values={sum(plate.map((p) => p.values))} />
+        <T bold>After logging · {round(projected.kcal)} kcal for the day</T>
+        {remaining != null && (
+          <Hint>
+            {Math.abs(remaining)} kcal{" "}
+            {remaining < 0 ? "over target" : "remaining"} · Target{" "}
+            {targets.kcal} kcal
+          </Hint>
+        )}
+        {(log.override || log.status === "fast") && (
+          <Hint>
+            Logging this plate will replace the daily override or fast.
+          </Hint>
+        )}
+        {log.status === "complete" && (
+          <Hint>
+            Logging more foods reopens this day. Finish it again when ready.
+          </Hint>
+        )}
       </Card>
       {plate.map((item) => (
         <Card key={item.id}>

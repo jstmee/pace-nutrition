@@ -295,6 +295,19 @@ export function Dashboard() {
           targets={targets}
         />
       </Card>
+      {plan && data.autoReview && (
+        <Card onPress={() => home(2)}>
+          <T bold>Automatic weekly check-in</T>
+          <Hint>
+            {data.reviews.at(-1)?.automatic &&
+            data.reviews.at(-1).date === today
+              ? "Reviewed today · " +
+                plan.kcal +
+                " kcal/day on average. See Strategy for details."
+              : "See your progress and next check-in in Strategy."}
+          </Hint>
+        </Card>
+      )}
       <H>Insights & Analytics</H>
       <Row style={{ alignItems: "stretch" }}>
         <Tile
@@ -608,7 +621,7 @@ export function More() {
   async function replace(s) {
     validate(s);
     await autoSync.disable();
-    change({ ...empty(), ...s });
+    change({ ...empty(), ...s, autoReview: false });
     setPlate([]);
     setDate(today);
     home(0);
@@ -709,7 +722,7 @@ export function More() {
             if (s) {
               validate(s);
               confirm(
-                "Turn off auto-sync and replace all local data with " +
+                "Turn off auto-sync and weekly automation and replace all local data with " +
                   s.foods.length +
                   " foods and " +
                   Object.keys(s.days).length +

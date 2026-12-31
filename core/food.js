@@ -41,6 +41,17 @@ function complete(day) {
     (day?.status === "complete" && intake(day).kcal > 0)
   );
 }
+// Preserve the logged serving snapshot even if the library entry has changed.
+function repeatFoods(day) {
+  if (!day?.items?.length || day.override || day.status === "fast") return [];
+  return day.items.map((item) => ({ ...item, id: uid() }));
+}
+function plateTotal(day, plate) {
+  return sum([
+    sum((day?.items || []).map((i) => i.values)),
+    ...plate.map((i) => i.values),
+  ]);
+}
 function recipe(name, ingredients, servings, grams) {
   if (!ingredients.length) throw Error("Add an ingredient first.");
   const count = number(servings, 0.01);
@@ -67,4 +78,6 @@ module.exports = {
   intake,
   complete,
   recipe,
+  repeatFoods,
+  plateTotal,
 };

@@ -105,3 +105,52 @@ test("upgrading pre-settings SQLite records preserves logs and restores expendit
   save(original, load());
   expect(load()).toEqual(original);
 });
+
+test("automatic plan, weekly lock and undo survive SQLite reloads", () => {
+  const original = load();
+  const store = useStore.getState;
+  const state = empty();
+  state.autoReview = true;
+  state.plans = [
+    {
+      mode: "Gain",
+      target: 85,
+      weight: 80,
+      rate: 0.25,
+      kcal: 2400,
+      burn: 2200,
+      start: "2026-03-25",
+      height: 180,
+      protein: 140,
+      split: 60,
+      offsets: Array(7).fill(0),
+    },
+  ];
+  for (const date of require("../core/dates").range("2026-03-31", 7))
+    state.days[date] = {
+      items: [],
+      weight: 80,
+      status: "complete",
+      override: { kcal: 2400, protein: 140, fat: 80, carbs: 280 },
+    };
+  const date = "2026-04-01";
+  try {
+    save(state, original);
+    store().init();
+    expect(store().checkIn(date, true, true).after).toBe(2500);
+    store().init();
+    expect(store().data.autoReview).toBe(true);
+    expect(store().data.plans.at(-1).kcal).toBe(2500);
+    expect(store().checkIn(date, true, true)).toBeNull();
+    store().undoCheckIn(date);
+    store().init();
+    expect(store().data.autoReview).toBe(false);
+    expect(store().data.plans).toEqual(state.plans);
+    expect(store().data.reviews[0].undone).toBe(true);
+    expect(store().data.days).toEqual(state.days);
+    expect(() => store().checkIn(date, true)).toThrow();
+  } finally {
+    save(original, load());
+    store().init();
+  }
+});

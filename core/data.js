@@ -8,6 +8,7 @@ const empty = () => ({
   reviews: [],
   lbs: false,
   expenditureSettings: null,
+  autoReview: false,
 });
 function validate(s) {
   function check(ok) {
@@ -44,6 +45,7 @@ function validate(s) {
     obj(s) &&
       Object.keys(s).every((k) => Object.hasOwn(empty(), k)) &&
       typeof s.lbs === "boolean" &&
+      (s.autoReview === undefined || typeof s.autoReview === "boolean") &&
       s.version === 1 &&
       obj(s.days) &&
       [s.plans, s.foods, s.reviews].every(Array.isArray),

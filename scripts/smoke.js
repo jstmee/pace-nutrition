@@ -128,7 +128,10 @@ async function main() {
       .first()
       .click();
     await click("Finish day");
+    await expect("161 kcal logged");
     await screenshot("log");
+    await click("Repeat");
+    await expect("After logging · 322 kcal for the day");
     await page.reload();
     await page
       .getByRole("heading", { name: "Dashboard", exact: true })
@@ -420,6 +423,45 @@ async function main() {
     await expect("Holding");
     await page.reload();
     await click("Strategy");
+    await click("Weekly check-in");
+    await expect("Holding");
+    // A fresh profile with a full seven-day history and a gain goal.
+    await button("Back");
+    await click("More");
+    snapshot.days = {};
+    snapshot.expenditureSettings = null;
+    snapshot.plans[0].kcal = 2400;
+    snapshot.plans[0].rate = 0.25;
+    snapshot.plans[0].start = shift(d, -7);
+    for (const date of range(shift(d, -1), 7))
+      snapshot.days[date] = {
+        weight: 80,
+        items: [],
+        status: "complete",
+        override: { kcal: 2400, protein: 140, fat: 80, carbs: 280 },
+      };
+    const restore = page.waitForEvent("filechooser");
+    await click("Restore backup");
+    await (
+      await restore
+    ).setFiles({
+      name: "week.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(snapshot)),
+    });
+    await click("Confirm");
+    await click("Strategy");
+    await click("Enable auto");
+    await click("Confirm");
+    await click("OK");
+    await expect("2400 → 2500 kcal/day");
+    await expect("7/7 complete days · 7 paired weights through yesterday");
+    await screenshot("auto-checkin");
+    await page.reload();
+    await click("Strategy");
+    await click("Undo today's change");
+    await click("Confirm");
+    await expect("Manual approval");
     await click("Weekly check-in");
     await expect("Holding");
     assert.deepEqual(errors, []);
