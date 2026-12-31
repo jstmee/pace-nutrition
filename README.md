@@ -63,7 +63,7 @@ This build implements an independent preview. See [coach.js](core/coach.js) and 
 
 - The initial estimate uses the [Mifflin–St Jeor resting-energy equation](https://pubmed.ncbi.nlm.nih.gov/2305711/) with approximate activity multipliers or a manual expenditure value. Pace is a signed weekly percentage. The projected date assumes the selected pace continues. A capped budget or manual override can make that date unrealistic.
 - The trend uses robust daily smoothing. Later weigh-ins can revise past estimates. Gaps over 35 days separate segments and the last estimate expires after six days. Interpolated weights never count as weigh-ins. The review compares first and last weekly medians using the dates of available observations. It estimates burn from the mean of three weekly intake averages less estimated stored energy change. The fixed 7,700 kcal/kg conversion is a simplification, especially during gain, fluid shifts and recomposition.
-- Every seven-day block in the prior 21 days needs at least three weigh-ins and five confirmed nutrition days. The current day and future plans are excluded. Insufficient or unstable evidence holds the plan. The limits are conservative product choices, not medically established thresholds.
+- Every seven-day block in the prior 21 days needs five complete nutrition days, three of them with a weigh-in. A partial or unlogged day contributes neither calories nor weight to maintenance. Confirmed fasts count as zero. A missing or incomplete yesterday holds coaching. The last reliable estimate stays visible with its date. The current day and future plans are excluded. Insufficient or unstable evidence holds the plan. The limits are conservative product choices, not medically established thresholds.
 - For eligible reviews the engine proposes half the difference from a recalculated budget, with a 40 kcal deadband and a 100 kcal/day cap per review. Static mode holds the plan. Adjustments are applied only on explicit acceptance. A decision blocks another for seven days.
 - Projections and calorie targets have no clinical or individual accuracy validation. Avoid using the coaching preview for minors, pregnancy, breastfeeding, eating disorder recovery or prescribed diets. See [NIDDK's planner scope](https://www.niddk.nih.gov/bwp). Obtain qualified professional guidance before relying on targets.
 
@@ -81,3 +81,10 @@ Run **Android development build** on GitHub Actions once and install its ARM64 A
 4. Save a JavaScript edit to refresh. Press R in the terminal for a full reload. Press Ctrl+C to stop serving.
 
 Native module, permission, Expo SDK and native configuration changes need another development build. To use changes offline in Pace Nutrition, build the regular **Android personal preview**. Do not distribute the development APK.
+
+
+### MacroFactor migration
+
+Use More → Import from Excel. Back up first and choose the original XLSX export. The preview runs locally. Daily totals and micronutrients, notes, scale weights, supported custom foods and historical references are optional. Existing values are kept by default. Replacement never overwrites itemized food days, confirmed fasts or existing foods. Imported weights take priority over automatic sync on the same date.
+
+Partial Logging uses day/month/year. Explicit partial dates, unmarked totals and today start incomplete. Only select the unmarked confirmation if those days are known to be complete. Zero or absent calories never create a fast. Review individual days in Nutrition history. Imported energy, trend and goal references are read-only and cannot modify targets. An adaptive goal uses a fresh reliable maintenance estimate when available, unless a manual starting value is supplied.

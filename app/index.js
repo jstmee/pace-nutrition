@@ -40,8 +40,18 @@ import {
   Scanner,
 } from "../ui/Food";
 import { Strategy, Goal, Review } from "../ui/Strategy";
+import {
+  ImportData,
+  ReferenceHistory,
+  NutrientSummary,
+  NutritionHistory,
+} from "../ui/ImportData";
 import { Health } from "../ui/Health";
 const screens = {
+  ImportData,
+  ReferenceHistory,
+  NutrientSummary,
+  NutritionHistory,
   Health,
   Energy,
   Weight,

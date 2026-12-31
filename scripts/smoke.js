@@ -94,6 +94,40 @@ async function main() {
     await page.getByLabel("Back", { exact: true }).first().click();
     await click("More");
     await expect("Data management");
+    await click("Import from Excel");
+    const pickWorkbook = page.waitForEvent("filechooser");
+    await click("Choose Excel file");
+    await (
+      await pickWorkbook
+    ).setFiles({
+      name: "test.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(require("../tests/sampleExport").sampleExport()),
+    });
+    await expect("1 complete days · 2 incomplete days");
+    await click("Import selected data");
+    await click("Confirm");
+    await click("OK");
+    await click("Nutrition history");
+    await click("Incomplete");
+    await click(require("../core/dates").label("2025-05-18", true));
+    await expect("Excluded from maintenance until you finish this day.");
+    await click("Edit daily totals");
+    await click("Save day");
+    await expect("Excluded from maintenance until you finish this day.");
+    await click(require("../core/dates").label("2025-05-18", true));
+    await click("Dashboard");
+    await click("Maintenance");
+    await click("MacroFactor history");
+    await expect("Expenditure · 2500 kcal/day");
+    for (let i = 0; i < 2; i++)
+      await page
+        .getByLabel("Back", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+    await click("More");
     await click("My food library");
     await click("New Recipe");
     await fill("Name", "Oat bowl");
@@ -146,7 +180,9 @@ async function main() {
     await click("Export backup");
     const download = await waiting;
     const snapshot = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
-    assert.equal(snapshot.foods.length, 2);
+    assert.equal(snapshot.foods.length, 3);
+    assert.equal(snapshot.days["2025-05-18"].status, "partial");
+    assert.equal(snapshot.days["2025-05-17"].override.kcal, 2100);
     const { range, shift, today } = require("../core/dates");
     const d = today();
     assert.equal(snapshot.days[d].weight, 80.2);

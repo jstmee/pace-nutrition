@@ -126,7 +126,11 @@ export function ScaleHistory() {
                 {label(item.date, true)}
               </T>
               <T color={C.muted} size={12}>
-                {data.days[item.date].healthTime ? "Health Connect" : "Manual"}
+                {data.days[item.date].healthTime
+                  ? "Health Connect"
+                  : data.days[item.date].weightSource === "MacroFactor"
+                    ? "MacroFactor"
+                    : "Manual"}
               </T>
             </Fill>
             <View style={{ alignItems: "flex-end", gap: 4 }}>

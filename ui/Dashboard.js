@@ -44,8 +44,23 @@ import {
   palette,
   keys,
 } from "./kit";
-import { shift, week, weekday, range, label, validDay } from "../core/dates";
-import { trend, analyze, planAt, daily, eta, pace } from "../core/coach";
+import {
+  shift,
+  week,
+  weekday,
+  range,
+  label,
+  validDay,
+  distance,
+} from "../core/dates";
+import {
+  trend,
+  maintenanceHistory,
+  planAt,
+  daily,
+  eta,
+  pace,
+} from "../core/coach";
 import { intake, complete, number } from "../core/food";
 import { validate, empty } from "../core/data";
 import { backup, readBackup } from "../storage/backup";
@@ -162,9 +177,12 @@ export function Dashboard() {
   const values = intake(log),
     curve = trend(data.days, today, 14),
     current = curve.at(-1).value;
-  const info = analyze(data.days, shift(today, -1));
-  const energy =
-    info.reason || plan?.static ? plan?.burn : Math.round(info.burn);
+  const estimates = React.useMemo(
+    () => maintenanceHistory(data.days, today, 7),
+    [data.days, today],
+  );
+  const latest = estimates.at(-1);
+  const energy = plan?.static ? plan.burn : (latest.burn ?? plan?.burn);
   const days = week(date),
     recent = range(today, 7);
   return (
@@ -280,18 +298,21 @@ export function Dashboard() {
         <Tile
           icon={Flame}
           color={C.red}
-          title="Expenditure"
+          title="Maintenance"
           subtitle={
             plan?.static
               ? "Static"
-              : info.reason
-                ? "Holding · estimate"
-                : "21-day estimate"
+              : latest.held
+                ? "Held · " + label(latest.asOf)
+                : latest.burn
+                  ? "21-day estimate"
+                  : plan
+                    ? "Starting estimate"
+                    : "Needs complete days"
           }
-          values={recent.map((d) => {
-            const e = analyze(data.days, shift(d, -1));
-            return plan?.static ? plan.burn : e.reason ? null : e.burn;
-          })}
+          values={estimates.map((e) =>
+            plan?.static ? plan.burn : (e.burn ?? null),
+          )}
           value={energy ? energy + " kcal" : "—"}
           action={() => open("Energy")}
         />
@@ -412,7 +433,7 @@ export function Weight({ fromHistory = false }) {
       close();
       return;
     }
-    day(d, { weight, healthTime: null });
+    day(d, { weight, healthTime: null, weightSource: null });
     setDate(d);
     close();
   }
@@ -482,13 +503,31 @@ export function Energy() {
   const { today, data, open } = useApp();
   const [period, select] = useState("30D"),
     [view, set] = useState("Burn");
-  const rows = range(today, parseInt(period, 10)).map((date) => {
+  const estimates = React.useMemo(() => {
+    const start =
+      Object.keys(data.days)
+        .filter((d) => d <= today && complete(data.days[d]))
+        .sort()[0] ?? today;
+    return maintenanceHistory(
+      data.days,
+      today,
+      period === "All"
+        ? distance(start, today) + 1
+        : period === "1Y"
+          ? 365
+          : parseInt(period, 10),
+    );
+  }, [data.days, today, period]);
+  const latest = estimates.at(-1);
+  const plan = planAt(data, today);
+  const current = plan?.static ? plan.burn : (latest.burn ?? plan?.burn);
+  const rows = estimates.map((estimate) => {
+    const date = estimate.date;
     const p = planAt(data, date),
       day = data.days[date];
-    const estimate = analyze(data.days, shift(date, -1));
-    const burn = p?.static ? p.burn : estimate.reason ? p?.burn : estimate.burn;
+    const burn = p?.static ? p.burn : (estimate.burn ?? p?.burn);
     const ref = view === "vs target" ? (p ? daily(p, date).kcal : null) : burn;
-    const calories = complete(day) ? intake(day).kcal : null;
+    const calories = date < today && complete(day) ? intake(day).kcal : null;
     return {
       date,
       calories,
@@ -500,22 +539,78 @@ export function Energy() {
             : null,
       holding: p?.static
         ? "Static"
-        : estimate.reason
-          ? "Starting estimate"
-          : "Adaptive",
+        : estimate.held
+          ? "Held"
+          : estimate.burn
+            ? "Adaptive"
+            : "Starting estimate",
     };
   });
   const usable = rows.filter((x) => Number.isFinite(x.value));
-  const avg = usable.length
-    ? Math.round(usable.reduce((s, r) => s + r.value, 0) / usable.length)
+  const observations =
+    view === "Burn"
+      ? usable.filter((r) => r.holding === "Adaptive" || r.holding === "Static")
+      : usable;
+  const avg = observations.length
+    ? Math.round(
+        observations.reduce((s, r) => s + r.value, 0) / observations.length,
+      )
     : null;
   return (
     <Page back title="Energy balance">
+      <Card>
+        <CardTitle>Estimated maintenance</CardTitle>
+        <T size={28} bold>
+          {current ? Math.round(current) + " kcal/day" : "Waiting for data"}
+        </T>
+        <Hint>
+          {plan?.static
+            ? "Static program estimate"
+            : latest.burn
+              ? (latest.held
+                  ? "Last reliable estimate · "
+                  : "Updated through ") +
+                label(latest.asOf, true) +
+                " · " +
+                latest.logCount +
+                " complete days · " +
+                latest.weightCount +
+                " paired weigh-ins"
+              : plan
+                ? "Starting estimate from your plan"
+                : "Set a goal for a starting estimate."}
+        </Hint>
+        {latest.held && !plan?.static && (
+          <Hint>
+            Held for reference. This may no longer reflect current maintenance.
+            Weekly adjustments wait for fresh data.
+          </Hint>
+        )}
+        {plan && (
+          <T>
+            {plan.mode} · {plan.kcal} kcal/day planned
+            {plan.mode !== "Maintain" ? " · " + plan.rate + "% per week" : ""}
+          </T>
+        )}
+        <Hint>
+          Each of the last three weeks needs five complete days including three
+          with weigh-ins. Missing and partial days are excluded. A confirmed
+          fast counts as zero.
+        </Hint>
+      </Card>
+      {Object.values(data.days).some(
+        (d) =>
+          d.referenceBurn != null ||
+          d.referenceTrend != null ||
+          d.referenceGoals,
+      ) && (
+        <Btn onPress={() => open("ReferenceHistory")}>MacroFactor history</Btn>
+      )}
       <Seg options={["Burn", "vs burn", "vs target"]} value={view} set={set} />
       <Card>
         <Hint>
           {view === "Burn"
-            ? "Estimated daily expenditure"
+            ? "Average maintenance for this range"
             : "Mean daily intake difference"}
         </Hint>
         <T bold size={28}>
@@ -535,26 +630,33 @@ export function Energy() {
           <Hint>Today</Hint>
         </Row>
       </Card>
-      <Seg options={["7D", "30D", "90D"]} value={period} set={select} />
+      <Seg
+        options={["7D", "30D", "90D", "1Y", "All"]}
+        value={period}
+        set={select}
+      />
       <Hint>
-        Differences use complete days only. Positive values mean above the
-        selected reference. When there is insufficient history, the program
-        estimate is shown.
+        Averages exclude held and starting estimates. Intake comparisons use
+        completed days through yesterday. The list shows up to 90 recent
+        entries.
       </Hint>
       <Btn onPress={() => open("Review")}>Review weekly targets</Btn>
-      {usable.reverse().map((r) => (
-        <Card key={r.date}>
-          <Row>
-            <Fill>
-              <T bold>{label(r.date)}</T>
-            </Fill>
-            <Hint>
-              {view === "Burn" ? r.holding : round(r.calories) + " eaten"}
-            </Hint>
-            <T bold>{Math.round(r.value)} kcal</T>
-          </Row>
-        </Card>
-      ))}
+      {usable
+        .slice(-90)
+        .reverse()
+        .map((r) => (
+          <Card key={r.date}>
+            <Row>
+              <Fill>
+                <T bold>{label(r.date)}</T>
+              </Fill>
+              <Hint>
+                {view === "Burn" ? r.holding : round(r.calories) + " eaten"}
+              </Hint>
+              <T bold>{Math.round(r.value)} kcal</T>
+            </Row>
+          </Card>
+        ))}
     </Page>
   );
 }
@@ -632,7 +734,23 @@ export function More() {
           onPress={() => open("Review")}
         />
       </Card>
+      <Card>
+        <Menu
+          icon={NotebookPen}
+          title="Nutrition history"
+          sub="Review complete and incomplete days"
+          onPress={() => open("NutritionHistory")}
+        />
+      </Card>
       <H>Data management</H>
+      <Card>
+        <Menu
+          icon={Upload}
+          title="Import from Excel"
+          sub="MacroFactor nutrition and weight history"
+          onPress={() => open("ImportData")}
+        />
+      </Card>
       <Card>
         <Hint>
           Your backup contains private health data in plain JSON. Store it

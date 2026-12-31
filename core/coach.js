@@ -57,16 +57,14 @@ const { trend } = require("./trend");
 function analyze(days, end) {
   const weeks = [-14, -7, 0].map((offset) => {
     const dates = range(shift(end, offset), 7);
-    const weights = dates.map((d) => days[d]?.weight).filter(Boolean);
-    const logs = dates
-      .filter((d) => complete(days[d]))
-      .map((d) => intake(days[d]).kcal);
+    const logged = dates.filter((d) => complete(days[d]));
+    const weighed = logged.filter((d) => days[d].weight);
+    const weights = weighed.map((d) => days[d].weight);
+    const logs = logged.map((d) => intake(days[d]).kcal);
     return {
       weight: weights.length ? median(weights) : null,
       center: weights.length
-        ? median(
-            dates.filter((d) => days[d]?.weight).map((d) => distance(end, d)),
-          )
+        ? median(weighed.map((d) => distance(end, d)))
         : null,
       count: weights.length,
       foodCount: logs.length,
@@ -82,7 +80,13 @@ function analyze(days, end) {
     return {
       ...result,
       reason:
-        "Need 3 weigh-ins and 5 complete food days in each of the last 3 weeks.",
+        "Each week needs 5 complete food days, including 3 with weigh-ins.",
+    };
+  if (!complete(days[end]))
+    return {
+      ...result,
+      reason:
+        "Waiting for a complete day. Partial and missing days do not update maintenance.",
     };
   const [a, b, c] = weeks;
   // A late first week and early final week can be less than 14 days apart.
@@ -101,6 +105,33 @@ function analyze(days, end) {
       reason: "Unstable data. Review your recent weights and food logs.",
     };
   return info;
+}
+// Point-in-time estimates through yesterday. Hold the last reliable observation
+// for display only. Weekly coaching always requires fresh evidence.
+function maintenanceHistory(days, end, length = 1) {
+  const dates = range(end, length);
+  const candidates = Object.keys(days)
+    .filter((d) => d < end && complete(days[d]))
+    .sort();
+  let last = null;
+  function update(d) {
+    const result = analyze(days, d);
+    if (!result.reason)
+      last = {
+        asOf: d,
+        burn: Math.round(result.burn),
+        logCount: result.logCount,
+        weightCount: result.weightCount,
+      };
+  }
+  for (let i = candidates.length - 1; i >= 0 && !last; i--) {
+    if (candidates[i] < dates[0]) update(candidates[i]);
+  }
+  return dates.map((date, i) => {
+    const prev = shift(date, -1);
+    if (i && complete(days[prev])) update(prev);
+    return { date, ...last, held: !!last && last.asOf !== prev };
+  });
 }
 function review(state, date) {
   const plan = planAt(state, date);
@@ -153,5 +184,6 @@ module.exports = {
   planAt,
   trend,
   analyze,
+  maintenanceHistory,
   review,
 };

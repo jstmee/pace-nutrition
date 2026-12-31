@@ -12,6 +12,7 @@ import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Utensils from "lucide-react-native/icons/utensils";
 import {
   Page,
+  CardTitle,
   C,
   Tap,
   Btn,
@@ -99,8 +100,22 @@ export function Log() {
       <WeekStrip />
       <Card>
         <Macros values={intake(log)} targets={targets} />
-        {log.override && <Hint>Manual totals replace itemized intake.</Hint>}
+        {log.override && <Hint>Daily totals replace itemized intake.</Hint>}
       </Card>
+      {log.override && (
+        <Card>
+          <CardTitle>Daily totals</CardTitle>
+          <Hint>
+            {log.status === "complete"
+              ? "Included in maintenance estimates."
+              : "Excluded from maintenance until you finish this day."}
+          </Hint>
+          {Object.keys(log.override).length > 4 && (
+            <Btn onPress={() => open("NutrientSummary")}>View nutrients</Btn>
+          )}
+          <Btn onPress={() => open("DayEdit")}>Edit daily totals</Btn>
+        </Card>
+      )}
       {date <= today && (
         <Row>
           <Fill>
@@ -126,7 +141,7 @@ export function Log() {
           )}
         </Row>
       )}
-      {!log.items.length && (
+      {!log.items.length && !log.override && (
         <Card>
           <H>{log.status === "fast" ? "Fasting day" : "No foods logged yet"}</H>
           <Hint>Start with a personal food, recipe or a quick entry.</Hint>
@@ -178,6 +193,7 @@ export function Log() {
             ))}
           </View>
         ))}
+      <Btn onPress={() => open("NutritionHistory")}>Nutrition history</Btn>
       <H>Notes</H>
       <Card onPress={() => open("DayEdit")}>
         <Hint>{log.note || "Add a note for this day"}</Hint>
@@ -239,7 +255,9 @@ export function DayEdit() {
         mode === "Fast"
           ? "fast"
           : override && date <= today
-            ? "complete"
+            ? log.status === "partial"
+              ? "partial"
+              : "complete"
             : !log.override && log.status === "complete"
               ? "complete"
               : "partial",

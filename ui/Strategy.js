@@ -28,6 +28,7 @@ import {
 import { shift, label, distance, week, range } from "../core/dates";
 import {
   startBurn,
+  maintenanceHistory,
   pace,
   budget,
   eta,
@@ -184,6 +185,10 @@ export function Strategy() {
 }
 export function Goal({ edit }) {
   const { data, plan, today, change, home } = useApp();
+  const latest = React.useMemo(
+    () => maintenanceHistory(data.days, today)[0],
+    [data.days, today],
+  );
   const w = trend(data.days, today, 1)[0].value || plan?.weight;
   const [step, next] = useState(edit ? 1 : 0);
   const [form, set] = useState({
@@ -221,7 +226,11 @@ export function Goal({ edit }) {
       height = number(form.height, 120, 230);
     const { mode, sex, activity } = form;
     const manual = form.manual ? number(form.manual, 1200, 6000) : null;
-    const burn = startBurn({ weight, age, height, sex, activity, manual });
+    const useHistory =
+      !manual && form.method === "Adaptive" && latest.burn && !latest.held;
+    const burn = useHistory
+      ? latest.burn
+      : startBurn({ weight, age, height, sex, activity, manual });
     const target =
       mode === "Maintain"
         ? number(form.target || weight, 35, 300)
@@ -438,7 +447,10 @@ export function Goal({ edit }) {
               {result.rate}% per week · {result.kcal} kcal daily average
             </T>
             <Hint>
-              Estimated expenditure {result.burn} kcal · {form.method}
+              Estimated maintenance {result.burn} kcal/day · {form.method}
+              {!result.manual && !result.static && latest.burn && !latest.held
+                ? " · From complete days"
+                : ""}
             </Hint>
             <Program p={result} />
           </Card>

@@ -58,6 +58,10 @@ function validate(s) {
       validDay(date) &&
         obj(d) &&
         (d.weight == null || num(d.weight, 1, 700)) &&
+        (d.referenceTrend == null || num(d.referenceTrend, 1, 700)) &&
+        (d.referenceBurn == null || num(d.referenceBurn)) &&
+        (d.referenceGoals == null ||
+          (Array.isArray(d.referenceGoals) && d.referenceGoals.every(str))) &&
         (d.healthTime == null ||
           (d.weight != null &&
             Number.isSafeInteger(d.healthTime) &&

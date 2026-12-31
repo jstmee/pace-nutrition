@@ -448,7 +448,8 @@ export function Graph({ values, measurements, color = C.green, height = 88 }) {
       {pts.map(
         (p, i) =>
           p &&
-          (!measurements || (!pts[i - 1] && !pts[i + 1])) && (
+          ((!measurements && pts.length <= 90) ||
+            (!pts[i - 1] && !pts[i + 1])) && (
             <Circle key={i} cx={p[0]} cy={p[1]} r={3} fill={color} />
           ),
       )}
