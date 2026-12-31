@@ -19,11 +19,20 @@ export const C = {
   border: "#373a40",
   white: "#f6f6f4",
   muted: "#adb2bc",
+  secondary: "#d6dae1",
   green: "#61d6a1",
   blue: "#74acff",
   red: "#ff8863",
   yellow: "#ffd16c",
   purple: "#b59aff",
+};
+export const panel = { backgroundColor: C.card, borderRadius: 12, padding: 15 };
+export const pill = {
+  backgroundColor: C.field,
+  borderRadius: 30,
+  minHeight: 40,
+  alignItems: "center",
+  justifyContent: "center",
 };
 export const palette = [C.blue, C.red, C.yellow, C.green],
   names = ["Energy", "Protein", "Fat", "Carbs"],
@@ -51,8 +60,8 @@ export function T({
         {
           fontSize: size,
           color,
-          fontWeight: bold ? "700" : "400",
-          letterSpacing: size >= 22 ? -0.7 : 0,
+          fontWeight: bold ? "600" : "400",
+          letterSpacing: size >= 22 ? -0.4 : 0,
         },
         style,
       ]}
@@ -71,17 +80,18 @@ export function Row({ children, style, gap = 9 }) {
 export const Fill = ({ children, style }) => (
   <View style={[{ flex: 1 }, style]}>{children}</View>
 );
-export const H = ({ children }) => (
-  <T size={19} bold style={{ marginTop: 12, marginBottom: 1 }}>
+export const H = ({ children, style }) => (
+  <T size={20} bold style={[{ marginTop: 18, marginBottom: 2 }, style]}>
     {children}
   </T>
 );
-export function Tap({ onPress, style, children, disabled, label }) {
+export function Tap({ onPress, style, children, disabled, label, selected }) {
   const { run } = useApp();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, selected }}
       disabled={disabled}
       onPress={() => run(onPress)}
       style={({ pressed }) => [
@@ -93,15 +103,17 @@ export function Tap({ onPress, style, children, disabled, label }) {
     </Pressable>
   );
 }
+export const CardTitle = ({ children }) => (
+  <T size={18} style={{ fontWeight: "500" }}>
+    {children}
+  </T>
+);
 export function Card({ children, style, onPress }) {
   const Box = onPress ? Tap : View;
   return (
     <Box
       {...(onPress ? { onPress } : {})}
-      style={[
-        { backgroundColor: C.card, borderRadius: 17, padding: 15, gap: 10 },
-        style,
-      ]}
+      style={[{ ...panel, gap: 10 }, style]}
     >
       {children}
     </Box>
@@ -122,19 +134,17 @@ export function Btn({
       disabled={disabled}
       style={[
         {
+          ...pill,
           backgroundColor: primary ? C.white : C.field,
-          minHeight: small ? 38 : 50,
-          paddingHorizontal: small ? 13 : 17,
+          minHeight: small ? 40 : 48,
+          paddingHorizontal: small ? 11 : 16,
           paddingVertical: 9,
-          borderRadius: small ? 24 : 14,
-          alignItems: "center",
-          justifyContent: "center",
         },
         style,
       ]}
     >
       <T
-        bold
+        style={{ fontWeight: "500", textAlign: "center" }}
         size={small ? 13 : 15}
         color={danger ? C.red : primary ? C.bg : C.white}
       >
@@ -146,14 +156,14 @@ export function Btn({
 export function Menu({ icon: Icon, title, sub, onPress, color = C.white }) {
   return (
     <Tap onPress={onPress} style={{ paddingVertical: 9 }}>
-      <Row gap={13}>
+      <Row gap={16}>
         {Icon && <Icon size={20} color={color} />}
         <Fill>
-          <T bold size={15}>
+          <T size={16} style={{ fontWeight: "500" }}>
             {title}
           </T>
           {!!sub && (
-            <T style={{ marginTop: 4 }} color={C.muted} size={12}>
+            <T style={{ marginTop: 4 }} color={C.secondary} size={14}>
               {sub}
             </T>
           )}
@@ -200,32 +210,33 @@ export function Field({
           paddingHorizontal: 12,
           paddingVertical: 11,
           minHeight: 47,
-          borderRadius: 11,
+          borderRadius: 12,
         }}
         {...props}
       />
     </View>
   );
 }
-export function Seg({ options, value, set }) {
+export function Seg({ options, value, set, style }) {
   return (
-    <Row
-      gap={3}
-      style={{ backgroundColor: C.field, padding: 4, borderRadius: 14 }}
-    >
+    <Row gap={0} style={[pill, style]}>
       {options.map((x) => (
         <Tap
           key={x}
+          selected={value === x}
           onPress={() => set(x)}
           style={{
+            ...pill,
             flex: 1,
-            alignItems: "center",
-            borderRadius: 11,
-            paddingVertical: 10,
+            paddingHorizontal: 3,
+            paddingVertical: 7,
             backgroundColor: value === x ? C.white : "transparent",
           }}
         >
-          <T bold size={13} color={value === x ? C.bg : C.muted}>
+          <T
+            style={{ textAlign: "center", fontWeight: "500" }}
+            color={value === x ? C.bg : C.white}
+          >
             {x}
           </T>
         </Tap>
@@ -233,32 +244,65 @@ export function Seg({ options, value, set }) {
     </Row>
   );
 }
-export function Page({ title, children, right, back = false, footer }) {
-  const a = useApp();
+
+// Mirror the wider action so the title stays centered even with a text button.
+export function Header({ title, right, back = false }) {
+  const { close } = useApp();
+  const [actionWidth, measure] = useState(0);
+  const side = Math.max(back ? 44 : 0, right ? actionWidth : 0);
   return (
-    <Fill style={{ backgroundColor: C.bg }}>
-      <Row style={{ paddingHorizontal: 17, paddingVertical: 14 }}>
+    <Row
+      gap={0}
+      style={{ backgroundColor: C.card, paddingHorizontal: 6, minHeight: 48 }}
+    >
+      <View style={{ width: side, maxWidth: "32%", alignItems: "flex-start" }}>
         {back && (
           <Tap
             label="Back"
-            onPress={back === true ? a.close : back}
-            style={{ padding: 6 }}
+            onPress={back === true ? close : back}
+            style={{ padding: 11 }}
           >
-            <ChevronLeft color={C.white} />
+            <ChevronLeft size={22} color={C.white} strokeWidth={3} />
           </Tap>
         )}
-        <Fill>
-          <T size={back ? 19 : 25} bold>
-            {title}
-          </T>
-        </Fill>
-        {right}
-      </Row>
+      </View>
+      <Fill>
+        <T
+          accessibilityRole="header"
+          size={18}
+          style={{ textAlign: "center", fontWeight: "500", paddingVertical: 8 }}
+        >
+          {title}
+        </T>
+      </Fill>
+      <View
+        style={{
+          minWidth: Math.min(side, 44),
+          maxWidth: "32%",
+          alignItems: "flex-end",
+        }}
+      >
+        {right && (
+          <View
+            onLayout={(e) => measure(Math.ceil(e.nativeEvent.layout.width))}
+          >
+            {right}
+          </View>
+        )}
+      </View>
+    </Row>
+  );
+}
+export function Page({ title, children, right, back = false, footer }) {
+  return (
+    <Fill style={{ backgroundColor: C.bg }}>
+      <Header title={title} back={back} right={right} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: 16,
+          paddingTop: 16,
           gap: 12,
           paddingBottom: 32,
         }}
@@ -266,7 +310,14 @@ export function Page({ title, children, right, back = false, footer }) {
         {children}
       </ScrollView>
       {footer && (
-        <View style={{ padding: 12, gap: 8, backgroundColor: C.bg }}>
+        <View
+          style={{
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+            gap: 8,
+            backgroundColor: C.card,
+          }}
+        >
           {footer}
         </View>
       )}
@@ -461,7 +512,7 @@ export function Ring({ value, size = 116, children }) {
   );
 }
 export const Hint = ({ children }) => (
-  <T size={13} color={C.muted} style={{ lineHeight: 19 }}>
+  <T size={14} color={C.muted} style={{ lineHeight: 19 }}>
     {children}
   </T>
 );

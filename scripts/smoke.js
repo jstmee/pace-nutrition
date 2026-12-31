@@ -42,7 +42,9 @@ async function main() {
   fs.mkdirSync("screenshots", { recursive: true });
   try {
     await page.goto("http://127.0.0.1:" + server.address().port);
-    await expect("DASHBOARD");
+    await page
+      .getByRole("heading", { name: "Dashboard", exact: true })
+      .waitFor();
     await screenshot("start");
     await click("Set up my plan");
     await click("Gain");
@@ -54,7 +56,9 @@ async function main() {
     await fill("Target weight (kg)", "85");
     await click("Next");
     await click("Save program");
-    await expect("STRATEGY");
+    await page
+      .getByRole("heading", { name: "Strategy", exact: true })
+      .waitFor();
     await screenshot("strategy");
     await click("Food Log");
     await click("New Food");
@@ -77,7 +81,9 @@ async function main() {
     await click("Finish day");
     await screenshot("log");
     await page.reload();
-    await expect("DASHBOARD");
+    await page
+      .getByRole("heading", { name: "Dashboard", exact: true })
+      .waitFor();
     await screenshot("dashboard");
     await click("Food Log");
     await expect("Test oats");
@@ -171,6 +177,19 @@ async function main() {
     });
     await click("Confirm");
     await click("Dashboard");
+    await click("Scale Weight");
+    await expect("Reading history");
+    await click("1W");
+    await expect("All years");
+    const olderYear = shift(d, -910).slice(0, 4);
+    const olderDate = Object.keys(snapshot.days)
+      .filter((key) => key.startsWith(olderYear) && snapshot.days[key].weight)
+      .sort()
+      .at(-1);
+    await click(olderYear);
+    await expect(require("../core/dates").label(olderDate, true));
+    await click("All years");
+    await click("Dashboard");
     await click("Weight Trend");
     await expect("Data Quality");
     await screenshot("trend");
@@ -185,7 +204,7 @@ async function main() {
       .scrollIntoViewIfNeeded();
     await screenshot("sources");
     await click("Manage Data");
-    await expect("Current trend");
+    await expect("Reading history");
     await page
       .getByLabel("Back", { exact: true })
       .filter({ visible: true })

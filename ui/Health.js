@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { getHealthBridge, autoSync, useSyncState } from "../storage/autoSync";
 import Scale from "lucide-react-native/icons/scale";
-import { Btn, Card, Hint, Menu, Page, T, useApp } from "./kit";
+import { Btn, Card, Hint, Menu, Page, T, useApp, CardTitle } from "./kit";
 import { useStore } from "../storage/store";
 import { removeImports } from "../core/health";
 
@@ -84,9 +84,7 @@ export function Health() {
     <Page back title="Health Connect">
       {autoSync.supported && (
         <Card>
-          <T bold size={20}>
-            Auto-sync weight
-          </T>
+          <CardTitle>Auto-sync weight</CardTitle>
           <T>
             {mode === "off"
               ? "Off"
@@ -128,9 +126,7 @@ export function Health() {
         </Card>
       )}
       <Card>
-        <T bold size={20}>
-          Import weigh-ins
-        </T>
+        <CardTitle>Import weigh-ins</CardTitle>
         <T>
           Full history reads all weight measurements and times still available
           in Health Connect. Android may ask for history access.

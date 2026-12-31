@@ -11,22 +11,18 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
-import { T, Row, Tap, Fill } from "./kit";
+import { T, Row, Tap, Fill, C, Seg, pill, panel } from "./kit";
 import { shift, distance, label } from "../core/dates";
 import { chartData } from "../core/weightInsights";
 
-export const purple = "#bb8cf7",
-  dim = "#aaa",
-  card = "#202020",
-  dark = "#333";
-const low = "#582c86";
+const { purple, card, muted: dim, field: dark } = C;
+const low = "#665793";
 export const mass = (kg, lbs) => kg * (lbs ? 2.20462262 : 1);
 export const num = (n, sign = false) =>
   n == null
     ? "--"
     : (sign && n >= 0.05 ? "+" : "") + (Math.abs(n) < 0.05 ? 0 : n).toFixed(1);
 const center = { justifyContent: "center", alignItems: "center" };
-const pill = { ...center, backgroundColor: dark, borderRadius: 30, height: 40 };
 const keys = [
   "Noise Range",
   "Trend Weight",
@@ -71,7 +67,7 @@ function Key({ index, on, toggle }) {
               fill="none"
             />
           )}
-          {index === 3 && <Circle cx={8} cy={8} r={4.5} fill={low} />}
+          {index === 3 && <Circle cx={8} cy={8} r={4.5} fill={C.green} />}
           {index === 4 && (
             <>
               <Defs>
@@ -112,7 +108,7 @@ function scale(min, max) {
   }
   return { bottom, top, step };
 }
-function Plot({ model, lbs, active, wide, selected, setSelected }) {
+function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
   const { width, height } = useWindowDimensions();
   const w = Math.min(width, 560),
     right = w - 38,
@@ -120,6 +116,7 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
     span = Math.max(1, distance(model.start, model.end));
   const x = (date) => (right * distance(model.start, date)) / span;
   const points = model.points;
+  const ink = scaleOnly ? C.green : purple;
   if (!points.length)
     return (
       <View style={{ ...center, height: h + 46 }}>
@@ -154,7 +151,7 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
     bands = [];
   let band = [];
   function flush() {
-    if (band.length > 1)
+    if (active[0] && band.length > 1)
       bands.push(
         "M" +
           band.map((p) => x(p.date) + "," + y(p.value + p.noise)).join("L") +
@@ -186,7 +183,7 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
         b;
     }
     band.push(p);
-    if (p.raw != null) {
+    if (active[3] && p.raw != null) {
       const r = points.length > 180 ? 0.85 : points.length > 50 ? 1.6 : 3;
       dots.push(
         "M" +
@@ -235,11 +232,16 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
                     x2={right}
                     y1={b}
                     y2={b}
-                    stroke="#555"
+                    stroke={C.border}
                     strokeWidth={0.6}
                     strokeDasharray={i ? "4 2" : undefined}
                   />
-                  <Label x={right + 6} y={b + 5} fontSize={13} fill="#ddd">
+                  <Label
+                    x={right + 6}
+                    y={b + 5}
+                    fontSize={13}
+                    fill={C.secondary}
+                  >
                     {String(+v.toFixed(2))}
                   </Label>
                 </React.Fragment>
@@ -262,13 +264,13 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
                   : String(+date.slice(-2));
             return (
               <React.Fragment key={date}>
-                <Line x1={a} x2={a} y1={h + 10} y2={h + 15} stroke="#555" />
+                <Line x1={a} x2={a} y1={h + 10} y2={h + 15} stroke={C.border} />
                 <Label
                   x={i ? a : 2}
                   y={h + 33}
                   textAnchor={i ? "middle" : "start"}
                   fontSize={span > 31 && span <= 150 ? 11 : 13}
-                  fill="#ddd"
+                  fill={C.secondary}
                 >
                   {text}
                 </Label>
@@ -281,8 +283,8 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
           {active[3] && dots.length > 0 && (
             <Path
               d={dots.join("")}
-              fill={low}
-              opacity={points.length > 180 ? 0.42 : 1}
+              fill={C.green}
+              opacity={scaleOnly ? 1 : points.length > 180 ? 0.42 : 1}
             />
           )}
           {active[1] &&
@@ -290,8 +292,9 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
               <Path
                 key={i}
                 d={d}
-                stroke={["#633b90", "#7d50ad", "#9061bf", "#a574db", purple][i]}
-                strokeWidth={2.2}
+                stroke={ink}
+                opacity={0.45 + i * 0.1375}
+                strokeWidth={scaleOnly ? 1.5 : 2.2}
                 strokeLinecap="round"
                 fill="none"
               />
@@ -309,7 +312,7 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
                     cy={y(p.value)}
                     r={3}
                     fill={card}
-                    stroke={purple}
+                    stroke={ink}
                     strokeWidth={1.7}
                   />
                 ),
@@ -324,13 +327,13 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
                 x2={x(selected.date)}
                 y1={10}
                 y2={h + 10}
-                stroke="#aaa"
+                stroke={C.muted}
               />
               <Circle
                 cx={x(selected.date)}
                 cy={y(selected.value)}
                 r={4}
-                fill={purple}
+                fill={ink}
               />
             </>
           )}
@@ -339,16 +342,18 @@ function Plot({ model, lbs, active, wide, selected, setSelected }) {
     </Pressable>
   );
 }
-export function TrendChart({ rows, lbs }) {
+export function TrendChart({ rows, lbs, scaleOnly = false }) {
   const [period, setPeriod] = useState("All"),
     [interval, setInterval] = useState("D"),
     [menu, setMenu] = useState(false),
     [wide, setWide] = useState(false),
-    [active, toggle] = useState(keys.map(() => true)),
+    [active, toggle] = useState(
+      scaleOnly ? [false, true, false, true, false] : keys.map(() => true),
+    ),
     [date, select] = useState(null);
   const model = useMemo(
-    () => chartData(rows, period, interval),
-    [rows, period, interval],
+    () => chartData(rows, period, interval, scaleOnly),
+    [rows, period, interval, scaleOnly],
   );
   const selected = model.points.find((p) => p.date === date);
   const unit = lbs ? "lb" : "kg";
@@ -363,7 +368,7 @@ export function TrendChart({ rows, lbs }) {
           style={{ marginTop: 5, fontWeight: "500" }}
         >
           {num(value == null ? null : mass(value, lbs), sign)}
-          <T color="#ddd"> {unit}</T>
+          <T color={C.secondary}> {unit}</T>
         </T>
       </Fill>
     );
@@ -374,12 +379,26 @@ export function TrendChart({ rows, lbs }) {
         <View style={{ padding: 16, paddingBottom: 6 }}>
           <Row>
             {stat(
-              selected ? "Trend Weight" : "Average",
+              selected
+                ? scaleOnly
+                  ? interval === "D"
+                    ? "Scale Weight"
+                    : "Scale average"
+                  : "Trend Weight"
+                : "Average",
               selected ? selected.value : model.average,
             )}
             {stat(
-              selected ? "Scale Weight" : "Difference",
-              selected ? selected.raw : model.difference,
+              selected
+                ? scaleOnly
+                  ? "Trend Weight"
+                  : "Scale Weight"
+                : "Difference",
+              selected
+                ? scaleOnly
+                  ? selected.trend
+                  : selected.raw
+                : model.difference,
               !selected,
             )}
             <Tap
@@ -389,20 +408,20 @@ export function TrendChart({ rows, lbs }) {
                 ...pill,
                 width: 48,
                 height: 48,
-                backgroundColor: wide ? low : dark,
+                backgroundColor: wide ? C.green : dark,
               }}
             >
               <Svg width={20} height={20}>
                 <Path
                   d="M3 2H17M3 18H17M10 5V15M7 8L10 5L13 8M7 12L10 15L13 12"
                   fill="none"
-                  stroke="white"
+                  stroke={wide ? C.bg : C.white}
                   strokeWidth={1.8}
                 />
               </Svg>
             </Tap>
           </Row>
-          <T size={16} color="#ddd" style={{ marginTop: 4 }}>
+          <T size={16} color={C.secondary} style={{ marginTop: 4 }}>
             {selected
               ? (selected.first !== selected.date
                   ? label(selected.first, true) + " – "
@@ -411,29 +430,20 @@ export function TrendChart({ rows, lbs }) {
           </T>
         </View>
         <Plot
-          {...{ model, active, lbs, wide, selected }}
+          {...{ model, active, lbs, wide, selected, scaleOnly }}
           setSelected={(p) => select(p?.date)}
         />
         <Row style={{ marginHorizontal: 16, marginTop: 13 }}>
-          <Row gap={0} style={{ ...pill, flex: 1 }}>
-            {["1W", "1M", "3M", "6M", "1Y", "All"].map((p) => (
-              <Tap
-                key={p}
-                style={{
-                  ...pill,
-                  flex: 1,
-                  backgroundColor: p === period ? "white" : dark,
-                }}
-                onPress={() => {
-                  setPeriod(p);
-                  select(null);
-                  setMenu(false);
-                }}
-              >
-                <T color={p === period ? "black" : "white"}>{p}</T>
-              </Tap>
-            ))}
-          </Row>
+          <Seg
+            style={{ flex: 1 }}
+            options={["1W", "1M", "3M", "6M", "1Y", "All"]}
+            value={period}
+            set={(p) => {
+              setPeriod(p);
+              select(null);
+              setMenu(false);
+            }}
+          />
           <Tap
             label="Chart interval"
             onPress={() => setMenu(!menu)}
@@ -441,7 +451,7 @@ export function TrendChart({ rows, lbs }) {
           >
             <Row>
               <T>{interval}</T>
-              <ChevronDown color="white" size={18} />
+              <ChevronDown color={C.white} size={18} />
             </Row>
           </Tap>
         </Row>
@@ -463,36 +473,55 @@ export function TrendChart({ rows, lbs }) {
           </Row>
         )}
       </View>
-      <View
-        style={{
-          margin: 16,
-          paddingVertical: 19,
-          paddingHorizontal: 6,
-          gap: 16,
-          borderRadius: 9,
-          backgroundColor: card,
-        }}
-      >
-        {[
-          [0, 1, 2],
-          [3, 4],
-        ].map((indices) => (
-          <Row
-            key={indices[0]}
-            gap={3}
-            style={{ justifyContent: "space-around", flexWrap: "wrap" }}
-          >
-            {indices.map((i) => (
-              <Key
-                key={i}
-                index={i}
-                on={active[i]}
-                toggle={() => toggle(active.map((v, j) => (i === j ? !v : v)))}
-              />
-            ))}
-          </Row>
-        ))}
-      </View>
+      {scaleOnly ? (
+        <Row style={{ paddingHorizontal: 16, marginTop: 16 }}>
+          <T color={C.green}>
+            ●{" "}
+            {interval === "D"
+              ? "Scale Weight"
+              : interval === "W"
+                ? "Weekly average"
+                : "Monthly average"}
+          </T>
+          <Fill />
+          <T color={dim} size={13}>
+            Tap chart for details
+          </T>
+        </Row>
+      ) : (
+        <View
+          style={{
+            margin: 16,
+            paddingVertical: 19,
+            paddingHorizontal: 6,
+            gap: 16,
+            borderRadius: panel.borderRadius,
+            backgroundColor: card,
+          }}
+        >
+          {[
+            [0, 1, 2],
+            [3, 4],
+          ].map((indices) => (
+            <Row
+              key={indices[0]}
+              gap={3}
+              style={{ justifyContent: "space-around", flexWrap: "wrap" }}
+            >
+              {indices.map((i) => (
+                <Key
+                  key={i}
+                  index={i}
+                  on={active[i]}
+                  toggle={() =>
+                    toggle(active.map((v, j) => (i === j ? !v : v)))
+                  }
+                />
+              ))}
+            </Row>
+          ))}
+        </View>
+      )}
     </>
   );
 }

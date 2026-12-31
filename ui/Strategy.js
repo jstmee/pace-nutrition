@@ -5,6 +5,7 @@ import Activity from "lucide-react-native/icons/activity";
 import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
 import {
   Page,
+  CardTitle,
   C,
   Tap,
   Btn,
@@ -99,11 +100,15 @@ export function Strategy() {
     : 7;
   const days = p ? eta(kg, p) : null;
   return (
-    <Page title="STRATEGY">
+    <Page title="Strategy">
       <Card>
         <Ring size={152} value={(7 - wait) / 7}>
           <T bold size={24}>
-            {p ? (wait ? wait + " DAYS" : "REVIEW") : "START"}
+            {p
+              ? wait
+                ? wait + (wait === 1 ? " day" : " days")
+                : "Review"
+              : "Start"}
           </T>
           <Hint>{p ? "weekly check-in" : "your plan"}</Hint>
         </Ring>
@@ -115,9 +120,7 @@ export function Strategy() {
         <>
           <H>In progress</H>
           <Card>
-            <T bold size={17}>
-              Weekly program
-            </T>
+            <CardTitle>Weekly program</CardTitle>
             <Hint>
               {label(p.start, true)} – Now · {p.kcal * 7} kcal / week
             </Hint>
@@ -125,9 +128,7 @@ export function Strategy() {
             <Btn onPress={() => open("Goal", { edit: true })}>Edit program</Btn>
           </Card>
           <Card>
-            <T bold size={17}>
-              {p.mode} weight
-            </T>
+            <CardTitle>{p.mode} weight</CardTitle>
             <Row>
               <Fill>
                 <Hint>Goal weight</Hint>

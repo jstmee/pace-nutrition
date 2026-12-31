@@ -51,14 +51,18 @@ function windowStart(end, period, first) {
   return shift(start.toISOString().slice(0, 10), Math.min(d.getUTCDate(), max));
 }
 const mean = (rows, key) => rows.reduce((s, x) => s + x[key], 0) / rows.length;
-function chartData(rows, period, interval) {
+function chartData(rows, period, interval, scaleOnly = false) {
   const end = rows.at(-1).date;
   const start = windowStart(
     end,
     period,
     rows.find((x) => x.raw != null)?.date || end,
   );
-  const selected = rows.filter((x) => x.date >= start && x.value != null);
+  // Only measured dates count toward scale averages and changes.
+  const selected = rows.filter(
+    (x) => x.date >= start && (scaleOnly ? x.raw : x.value) != null,
+  );
+  const field = scaleOnly ? "raw" : "value";
   const buckets = new Map();
   for (const x of selected) {
     const key =
@@ -75,7 +79,8 @@ function chartData(rows, period, interval) {
     return {
       date: group.at(-1).date,
       first: group[0].date,
-      value: mean(group, "value"),
+      value: mean(group, field),
+      trend: mean(group, "value"),
       raw: raw.length ? mean(raw, "raw") : null,
       noise: mean(group, "noise"),
       quality: mean(group, "quality"),
@@ -86,9 +91,9 @@ function chartData(rows, period, interval) {
     start,
     end,
     points,
-    average: selected.length ? mean(selected, "value") : null,
+    average: selected.length ? mean(selected, field) : null,
     difference:
-      selected.length > 1 ? selected.at(-1).value - selected[0].value : null,
+      selected.length > 1 ? selected.at(-1)[field] - selected[0][field] : null,
   };
 }
 

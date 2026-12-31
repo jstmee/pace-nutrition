@@ -27,7 +27,8 @@ import { watchWeights } from "../storage/autoSync";
 import { today as localDay } from "../core/dates";
 import { planAt, daily } from "../core/coach";
 import { Context, C, Row, T, Tap, Card, Btn, Fill, Menu } from "../ui/kit";
-import { Dashboard, Weight, ScaleHistory, More, Energy } from "../ui/Dashboard";
+import { Dashboard, Weight, More, Energy } from "../ui/Dashboard";
+import { ScaleHistory } from "../ui/ScaleHistory";
 import { History } from "../ui/History";
 import {
   Log,
@@ -224,10 +225,10 @@ export default function Home() {
     confirm: (text, action) => msg({ text, action }),
   };
   const Root = tabs[tab][2];
-  const showTrend = last?.name === "History";
+  const showHistory = ["History", "ScaleHistory"].includes(last?.name);
   return (
     <Context.Provider value={ctx}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#090b0e" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.card }}>
         <StatusBar style="light" />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -258,14 +259,14 @@ export default function Home() {
               </Fill>
             );
           })}
-          {(!last || showTrend) && (
+          {(!last || showHistory) && (
             <Row
               gap={0}
               style={{
-                paddingVertical: showTrend ? 3 : 9,
+                paddingVertical: 3,
                 borderTopWidth: 1,
                 borderColor: C.field,
-                backgroundColor: showTrend ? "#202020" : C.card,
+                backgroundColor: C.card,
               }}
             >
               {[...tabs.slice(0, 2), null, ...tabs.slice(2)].map((t, i) => {
@@ -278,7 +279,7 @@ export default function Home() {
                       style={{
                         backgroundColor: C.white,
                         borderRadius: 27,
-                        padding: showTrend ? 8 : 12,
+                        padding: 8,
                       }}
                     >
                       <Plus color={C.bg} size={25} />
@@ -286,11 +287,11 @@ export default function Home() {
                   );
                 const [name, Icon] = t,
                   index = tabs.indexOf(t),
-                  color =
-                    index === tab ? (showTrend ? "white" : C.green) : C.muted;
+                  color = index === tab ? C.green : C.muted;
                 return (
                   <Tap
                     key={name}
+                    selected={index === tab}
                     onPress={() => home(index)}
                     style={{
                       flex: 1,

@@ -19,6 +19,8 @@ import Search from "lucide-react-native/icons/search";
 import ScanBarcode from "lucide-react-native/icons/scan-barcode";
 import {
   Page,
+  CardTitle,
+  pill,
   C,
   Tap,
   Btn,
@@ -54,7 +56,7 @@ export function SearchBar() {
       <Fill>
         <Tap
           onPress={() => open(plate.length ? "Plate" : "Library")}
-          style={{ borderRadius: 28, backgroundColor: C.field, padding: 14 }}
+          style={{ ...pill, alignItems: "flex-start", padding: 14 }}
         >
           <Row>
             <Search size={18} color={C.white} />
@@ -69,7 +71,7 @@ export function SearchBar() {
       <Tap
         label="Scan barcode"
         onPress={() => open("Scanner")}
-        style={{ padding: 12 }}
+        style={{ ...pill, width: 46, height: 46 }}
       >
         <ScanBarcode color={C.white} />
       </Tap>
@@ -152,6 +154,11 @@ export function Dashboard() {
     home,
   } = useApp();
   const [mode, set] = useState("Consumed");
+  const recentWeights = Object.keys(data.days)
+    .filter((k) => k <= today && data.days[k]?.weight)
+    .sort()
+    .slice(-14);
+  const latestWeight = recentWeights.at(-1);
   const values = intake(log),
     curve = trend(data.days, today, 14),
     current = curve.at(-1).value;
@@ -162,12 +169,16 @@ export function Dashboard() {
     recent = range(today, 7);
   return (
     <Page
-      title="DASHBOARD"
+      title="Dashboard"
       right={
-        <Tap label="Log weight" onPress={() => open("Weight")}>
-          <Row>
-            <Scale size={18} color={C.green} />
-            <T color={C.green} bold>
+        <Tap
+          label="Log weight"
+          onPress={() => open("Weight")}
+          style={{ ...pill, paddingHorizontal: 11 }}
+        >
+          <Row gap={5}>
+            <Scale size={16} color={C.green} />
+            <T size={13} color={C.green} style={{ fontWeight: "500" }}>
               Weigh in
             </T>
           </Row>
@@ -179,9 +190,7 @@ export function Dashboard() {
         <Card style={{ backgroundColor: "#19372e" }}>
           <Row>
             <Goal color={C.green} />
-            <T size={19} bold>
-              Set your pace
-            </T>
+            <CardTitle>Set your pace</CardTitle>
           </Row>
           <Hint>
             Choose a goal and get a starting calorie budget. Your food library
@@ -195,9 +204,7 @@ export function Dashboard() {
       <Card>
         <Row>
           <Fill>
-            <T bold size={18}>
-              Weekly nutrition
-            </T>
+            <CardTitle>Weekly nutrition</CardTitle>
           </Fill>
           <T size={12} color={C.muted}>
             {label(date)}
@@ -303,13 +310,12 @@ export function Dashboard() {
           icon={Scale}
           color={C.green}
           title="Scale Weight"
-          subtitle="Last 14 days"
-          values={curve.map((t) => t.raw)}
-          value={fmt(data.days[today]?.weight, data.lbs, true)}
-          action={() => {
-            selectDate(today);
-            open("Weight");
-          }}
+          subtitle={
+            latestWeight ? "Latest · " + label(latestWeight) : "No readings"
+          }
+          values={recentWeights.map((d) => data.days[d].weight)}
+          value={fmt(data.days[latestWeight]?.weight, data.lbs, true)}
+          action={() => open("ScaleHistory")}
         />
         <Tile
           icon={Goal}
@@ -388,22 +394,24 @@ export function Dashboard() {
     </Page>
   );
 }
-export function Weight() {
-  const { day, data, date, today, close, setDate, confirm } = useApp();
+export function Weight({ fromHistory = false }) {
+  const { open, day, data, date, today, close, setDate, confirm } = useApp();
   const [d, select] = useState(date > today ? today : date);
   const factor = data.lbs ? 2.20462262 : 1;
-  const [value, edit] = useState(
-    data.days[d]?.weight ? String(round(data.days[d].weight * factor)) : "",
-  );
+  function displayWeight(key) {
+    const kg = data.days[key]?.weight;
+    return kg == null ? "" : String(Number((kg * factor).toFixed(2)));
+  }
+  const [value, edit] = useState(() => displayWeight(d));
   function pick(key) {
     select(key);
-    edit(
-      data.days[key]?.weight
-        ? String(round(data.days[key].weight * factor))
-        : "",
-    );
+    edit(displayWeight(key));
   }
   function commit(weight) {
+    if (weight != null && value === displayWeight(d)) {
+      close();
+      return;
+    }
     day(d, { weight, healthTime: null });
     setDate(d);
     close();
@@ -457,23 +465,16 @@ export function Weight() {
         </Btn>
       )}
       <HealthMenu />
-      <H>Recent readings</H>
-      {Object.keys(data.days)
-        .filter((k) => data.days[k].weight)
-        .sort()
-        .reverse()
-        .slice(0, 12)
-        .map((k) => (
-          <Card key={k} onPress={() => pick(k)}>
-            <Row>
-              <Fill>
-                <T>{label(k, true)}</T>
-                {!!data.days[k].healthTime && <Hint>Health Connect</Hint>}
-              </Fill>
-              <T bold>{fmt(data.days[k].weight, data.lbs)}</T>
-            </Row>
-          </Card>
-        ))}
+      {!fromHistory && (
+        <Card>
+          <Menu
+            title="All scale readings"
+            sub="Chart and full history"
+            icon={Scale}
+            onPress={() => open("ScaleHistory", {}, true)}
+          />
+        </Card>
+      )}
     </Page>
   );
 }
@@ -557,123 +558,6 @@ export function Energy() {
     </Page>
   );
 }
-export function ScaleHistory() {
-  const { today, data, open, setDate } = useApp();
-  const [period, choose] = useState("30D");
-  const [endDate, setEndDate] = useState(null);
-  const end = endDate || today;
-  const length = Number(period.slice(0, -1));
-  const curve = trend(data.days, end, length, today);
-  const readings = Object.keys(data.days)
-    .filter((date) => data.days[date].weight && date <= today)
-    .sort();
-  const older = readings.filter((date) => date < curve[0].date).at(-1);
-  const newer = readings.find((date) => date > end);
-  function showFrom(start) {
-    const last = shift(start, length - 1);
-    setEndDate(last >= today ? null : last);
-  }
-  return (
-    <Page
-      title="Scale Weight"
-      back
-      right={
-        <Btn
-          small
-          onPress={() => {
-            setDate(today);
-            open("Weight");
-          }}
-        >
-          + Weight
-        </Btn>
-      }
-    >
-      <Seg options={["7D", "30D", "90D", "365D"]} value={period} set={choose} />
-      <Card>
-        <Hint>{endDate ? label(end, true) : "Current trend"}</Hint>
-        <T size={32} bold>
-          {fmt(curve.at(-1).value, data.lbs, true)}
-        </T>
-        <Row>
-          <T color={C.green} size={13}>
-            ● Scale weight
-          </T>
-          <T color={C.purple} size={13}>
-            ━ Weight trend
-          </T>
-        </Row>
-        <Graph
-          height={180}
-          measurements={curve.map((x) => x.raw)}
-          values={curve.map((x) => x.value)}
-          color={C.purple}
-        />
-        <Row>
-          <Fill>
-            <Hint>{label(curve[0].date, true)}</Hint>
-          </Fill>
-          <Hint>{endDate ? label(end, true) : "Today"}</Hint>
-        </Row>
-      </Card>
-      {(older || endDate) && (
-        <Row>
-          <Btn small disabled={!older} onPress={() => showFrom(readings[0])}>
-            First
-          </Btn>
-          <Btn small disabled={!older} onPress={() => setEndDate(older)}>
-            Older
-          </Btn>
-          <Btn small disabled={!newer} onPress={() => showFrom(newer)}>
-            Newer
-          </Btn>
-          <Btn small disabled={!endDate} onPress={() => setEndDate(null)}>
-            Today
-          </Btn>
-        </Row>
-      )}
-      <Hint>
-        New weigh-ins can refine earlier trend estimates. Long gaps break the
-        line. Tap a recorded day to edit it.
-      </Hint>
-      <Row>
-        <Fill>
-          <Hint>Date</Hint>
-        </Fill>
-        <Fill>
-          <Hint>Scale</Hint>
-        </Fill>
-        <Fill>
-          <Hint>Trend</Hint>
-        </Fill>
-      </Row>
-      {curve
-        .reverse()
-        .filter((x) => x.raw)
-        .map((x) => (
-          <Card
-            key={x.date}
-            onPress={() => {
-              setDate(x.date);
-              open("Weight");
-            }}
-          >
-            <Row>
-              <Fill>
-                <T>{label(x.date, true)}</T>
-              </Fill>
-              <Fill>
-                <T>{fmt(x.raw, data.lbs, true)}</T>
-              </Fill>
-              <Fill>
-                <T color={C.purple}>{fmt(x.value, data.lbs, true)}</T>
-              </Fill>
-            </Row>
-          </Card>
-        ))}
-    </Page>
-  );
-}
 export function More() {
   const {
     data,
@@ -695,7 +579,7 @@ export function More() {
     home(0);
   }
   return (
-    <Page title="MORE">
+    <Page title="More">
       <Card>
         <Row>
           <Ring size={62} value={1}>
@@ -704,9 +588,7 @@ export function More() {
             </T>
           </Ring>
           <Fill>
-            <T size={20} bold>
-              Pace Nutrition
-            </T>
+            <CardTitle>Pace Nutrition</CardTitle>
             <Hint>Personal · local storage</Hint>
           </Fill>
         </Row>
@@ -728,8 +610,14 @@ export function More() {
         <Menu icon={Goal} title="Goal & program" onPress={() => open("Goal")} />
         <HealthMenu />
         <Menu
+          icon={Scale}
+          title="Scale Weight"
+          sub="Chart and full history"
+          onPress={() => open("ScaleHistory")}
+        />
+        <Menu
           icon={Activity}
-          title="Weight history"
+          title="Weight Trend"
           onPress={() => open("History")}
         />
         <Menu

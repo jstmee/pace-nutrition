@@ -83,10 +83,10 @@ export function Log() {
     <Page
       title={
         date === today
-          ? "TODAY"
+          ? "Today"
           : date === shift(today, -1)
-            ? "YESTERDAY"
-            : label(date).toUpperCase()
+            ? "Yesterday"
+            : label(date)
       }
       right={
         <Btn small onPress={() => open("DayEdit")}>
@@ -322,7 +322,11 @@ export function Library({ time, choose }) {
       title={choose ? "Add ingredient" : "Food library"}
       right={
         !choose && (
-          <Tap label="Scan" onPress={() => open("Scanner")}>
+          <Tap
+            style={{ padding: 10 }}
+            label="Scan"
+            onPress={() => open("Scanner")}
+          >
             <ScanBarcode color={C.white} />
           </Tap>
         )
