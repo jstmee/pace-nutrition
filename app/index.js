@@ -27,7 +27,8 @@ import { watchWeights } from "../storage/autoSync";
 import { today as localDay } from "../core/dates";
 import { planAt, daily } from "../core/coach";
 import { Context, C, Row, T, Tap, Card, Btn, Fill, Menu } from "../ui/kit";
-import { Dashboard, Weight, History, More, Energy } from "../ui/Dashboard";
+import { Dashboard, Weight, ScaleHistory, More, Energy } from "../ui/Dashboard";
+import { History } from "../ui/History";
 import {
   Log,
   Library,
@@ -44,6 +45,7 @@ const screens = {
   Energy,
   Weight,
   History,
+  ScaleHistory,
   Library,
   Editor,
   Serving,
@@ -222,6 +224,7 @@ export default function Home() {
     confirm: (text, action) => msg({ text, action }),
   };
   const Root = tabs[tab][2];
+  const showTrend = last?.name === "History";
   return (
     <Context.Provider value={ctx}>
       <SafeAreaView style={{ flex: 1, backgroundColor: "#090b0e" }}>
@@ -242,13 +245,27 @@ export default function Home() {
             }}
           >
             <Root />
+          </Fill>
+          {stack.map((s) => {
+            if (s.name === "Shortcuts") return <Shortcuts key={s.id} />;
+            const Screen = screens[s.name];
+            return (
+              <Fill
+                key={s.id}
+                style={{ display: s === last ? "flex" : "none" }}
+              >
+                <Screen {...s.params} />
+              </Fill>
+            );
+          })}
+          {(!last || showTrend) && (
             <Row
               gap={0}
               style={{
-                paddingVertical: 9,
+                paddingVertical: showTrend ? 3 : 9,
                 borderTopWidth: 1,
                 borderColor: C.field,
-                backgroundColor: C.card,
+                backgroundColor: showTrend ? "#202020" : C.card,
               }}
             >
               {[...tabs.slice(0, 2), null, ...tabs.slice(2)].map((t, i) => {
@@ -261,7 +278,7 @@ export default function Home() {
                       style={{
                         backgroundColor: C.white,
                         borderRadius: 27,
-                        padding: 12,
+                        padding: showTrend ? 8 : 12,
                       }}
                     >
                       <Plus color={C.bg} size={25} />
@@ -269,11 +286,12 @@ export default function Home() {
                   );
                 const [name, Icon] = t,
                   index = tabs.indexOf(t),
-                  color = index === tab ? C.green : C.muted;
+                  color =
+                    index === tab ? (showTrend ? "white" : C.green) : C.muted;
                 return (
                   <Tap
                     key={name}
-                    onPress={() => go(index)}
+                    onPress={() => home(index)}
                     style={{
                       flex: 1,
                       alignItems: "center",
@@ -289,19 +307,7 @@ export default function Home() {
                 );
               })}
             </Row>
-          </Fill>
-          {stack.map((s) => {
-            if (s.name === "Shortcuts") return <Shortcuts key={s.id} />;
-            const Screen = screens[s.name];
-            return (
-              <Fill
-                key={s.id}
-                style={{ display: s === last ? "flex" : "none" }}
-              >
-                <Screen {...s.params} />
-              </Fill>
-            );
-          })}
+          )}
           {message && (
             <View
               style={{

@@ -115,11 +115,27 @@ async function main() {
     await click("Save weight");
     await expect("80.20 kg");
     await click("Weight Trend");
-    await expect("● Scale weight");
-    await expect("━ Weight trend");
+    await expect("Noise Range");
+    await expect("Trend Weight");
+    await click("1M");
+    await page.getByLabel("Chart interval").click();
+    await click("Weekly");
+    await click("All");
+    await expect("Weight Changes");
+    await click("Manage Data");
     await expect("80.20 kg");
-    await page.getByLabel("Back", { exact: true }).first().click();
+    await page
+      .getByLabel("Back", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
     await click("More");
+    await click("Pounds");
+    await click("Dashboard");
+    await click("Weight Trend");
+    await expect("176.8 lb");
+    await click("More");
+    await click("Kilograms");
     const waiting = page.waitForEvent("download");
     await click("Export backup");
     const download = await waiting;
@@ -130,6 +146,13 @@ async function main() {
     assert.equal(snapshot.days[d].weight, 80.2);
     assert.equal(snapshot.days[d].items.length, 3);
     snapshot.plans[0].start = shift(d, -30);
+    range(shift(d, -22), 890).forEach((date, i) => {
+      if (i % 4)
+        snapshot.days[date] = {
+          weight: 70 + i / 90 + 2 * Math.sin(i / 42) + 0.45 * Math.sin(i),
+          items: [],
+        };
+    });
     for (const k of range(shift(d, -1), 21))
       snapshot.days[k] = {
         weight: 80,
@@ -147,6 +170,27 @@ async function main() {
       buffer: Buffer.from(JSON.stringify(snapshot)),
     });
     await click("Confirm");
+    await click("Dashboard");
+    await click("Weight Trend");
+    await expect("Data Quality");
+    await screenshot("trend");
+    await page
+      .getByText("Weekly Weight Change", { exact: true })
+      .scrollIntoViewIfNeeded();
+    await screenshot("insights");
+    await page
+      .getByText("Manage Data", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .scrollIntoViewIfNeeded();
+    await screenshot("sources");
+    await click("Manage Data");
+    await expect("Current trend");
+    await page
+      .getByLabel("Back", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
     await click("Strategy");
     await click("Weekly check-in");
     await expect("Ready to review");

@@ -557,7 +557,7 @@ export function Energy() {
     </Page>
   );
 }
-export function History() {
+export function ScaleHistory() {
   const { today, data, open, setDate } = useApp();
   const [period, choose] = useState("30D");
   const [endDate, setEndDate] = useState(null);
@@ -575,7 +575,7 @@ export function History() {
   }
   return (
     <Page
-      title="Weight Trend"
+      title="Scale Weight"
       back
       right={
         <Btn
