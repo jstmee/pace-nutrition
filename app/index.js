@@ -27,7 +27,9 @@ import { watchWeights } from "../storage/autoSync";
 import { today as localDay } from "../core/dates";
 import { planAt, daily } from "../core/coach";
 import { Context, C, Row, T, Tap, Card, Btn, Fill, Menu } from "../ui/kit";
-import { Dashboard, Weight, More, Energy } from "../ui/Dashboard";
+import { BMREquation, ExpenditureSettings } from "../ui/ExpenditureSettings";
+import { Energy } from "../ui/Expenditure";
+import { Dashboard, Weight, More, Balance } from "../ui/Dashboard";
 import { ScaleHistory } from "../ui/ScaleHistory";
 import { History } from "../ui/History";
 import {
@@ -54,6 +56,9 @@ const screens = {
   NutritionHistory,
   Health,
   Energy,
+  BMREquation,
+  ExpenditureSettings,
+  Balance,
   Weight,
   History,
   ScaleHistory,

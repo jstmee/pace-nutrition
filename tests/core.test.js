@@ -99,7 +99,7 @@ test("maintenance deadband and correction direction", () => {
 test("initial estimate supports manual override", () => {
   expect(
     startBurn({ age: 30, height: 180, weight: 80, sex: "Male", activity: 1.4 }),
-  ).toBe(2492);
+  ).toBe(2437);
   expect(startBurn({ manual: 2100 })).toBe(2100);
 });
 test("week totals and plan dates", () => {

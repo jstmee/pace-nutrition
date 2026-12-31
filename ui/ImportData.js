@@ -151,7 +151,7 @@ export function ImportData() {
             {option(
               "references",
               "Historical estimates and goals",
-              "View imported trends, expenditure and goals under Energy balance. They never drive coaching.",
+              "View imported trends, expenditure and goals under Expenditure. They never drive coaching.",
             )}
           </Card>
           {options.nutrition && (

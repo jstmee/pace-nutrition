@@ -7,6 +7,7 @@ const empty = () => ({
   plans: [],
   reviews: [],
   lbs: false,
+  expenditureSettings: null,
 });
 function validate(s) {
   function check(ok) {
@@ -47,6 +48,38 @@ function validate(s) {
       obj(s.days) &&
       [s.plans, s.foods, s.reviews].every(Array.isArray),
   );
+  const settings = s.expenditureSettings;
+  if (settings != null) {
+    const profile = settings.bmr;
+    if (profile != null) {
+      check(
+        obj(profile) &&
+          ["Cunningham", "MacroFactor Equation"].includes(profile.equation) &&
+          [1.2, 1.4, 1.6, 1.8].includes(profile.activity) &&
+          (profile.lean == null || num(profile.lean, 1, 300)) &&
+          (profile.equation !== "Cunningham" || num(profile.lean, 1, 300)) &&
+          (profile.prior == null || num(profile.prior, 1, 700)) &&
+          ["Unknown", "0", "1–3", "4–6", "7+"].includes(profile.exercise) &&
+          ["Unsure", "Yes", "No"].includes(profile.athlete) &&
+          ["Unsure", "Losing", "Stable", "Gaining"].includes(profile.progress),
+      );
+    }
+    const kcal = (v) => Number.isInteger(v) && num(v, 1200, 6000);
+    check(
+      obj(settings) &&
+        (settings.entered == null || validDay(settings.entered)) &&
+        (settings.initial == null || kcal(settings.initial)) &&
+        (settings.start == null || validDay(settings.start)) &&
+        Array.isArray(settings.modes) &&
+        settings.modes.every(
+          (m, i) =>
+            obj(m) &&
+            validDay(m.date) &&
+            (!i || settings.modes[i - 1].date < m.date) &&
+            (m.fixed === null || kcal(m.fixed)),
+        ),
+    );
+  }
   for (const f of s.foods)
     check(
       food(f) &&

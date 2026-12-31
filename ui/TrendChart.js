@@ -24,14 +24,17 @@ export const num = (n, sign = false) =>
     ? "--"
     : (sign && n >= 0.05 ? "+" : "") + (Math.abs(n) < 0.05 ? 0 : n).toFixed(1);
 const center = { justifyContent: "center", alignItems: "center" };
-const keys = [
+const weightKeys = [
   "Noise Range",
   "Trend Weight",
   "Holding",
   "Scale Weight",
   "Data Quality",
 ];
-function Key({ index, on, toggle }) {
+function Key({ index, on, toggle, energy }) {
+  const keys = energy ? ["Flux Range", "Expenditure", "Holding"] : weightKeys;
+  const purple = energy ? C.red : C.purple;
+  const low = energy ? "#b96147" : "#665793";
   return (
     <Tap label={keys[index]} onPress={toggle} style={{ opacity: on ? 1 : 0.4 }}>
       <Row gap={5}>
@@ -109,19 +112,31 @@ function scale(min, max) {
   }
   return { bottom, top, step };
 }
-function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
+function Plot({
+  energy,
+  scaleOnly,
+  model,
+  lbs,
+  active,
+  wide,
+  selected,
+  setSelected,
+}) {
   const { width, height } = useWindowDimensions();
   const w = Math.min(width, 560),
-    right = w - 38,
+    right = w - (energy ? 49 : 38),
     h = Math.max(190, Math.min(380, height * 0.355)),
     span = Math.max(1, distance(model.start, model.end));
   const x = (date) => (right * distance(model.start, date)) / span;
   const points = model.points;
-  const ink = scaleOnly ? C.green : purple;
+  const ink = energy ? C.red : scaleOnly ? C.green : purple;
+  const low = energy ? "#ba624b" : "#665793";
   if (!points.length)
     return (
       <View style={{ ...center, height: h + 46 }}>
-        <T color={dim}>No weights in this range</T>
+        <T color={dim}>
+          {energy ? "No estimates in this range" : "No weights in this range"}
+        </T>
       </View>
     );
   let min = Infinity,
@@ -139,7 +154,13 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
       active[3] && p.raw != null ? p.raw : -Infinity,
     );
   }
-  const pad = wide ? Math.max(1, (max - min) * 0.4) : 0.04;
+  const pad = energy
+    ? wide
+      ? Math.max(100, (max - min) * 0.4)
+      : 5
+    : wide
+      ? Math.max(1, (max - min) * 0.4)
+      : 0.04;
   const { bottom, top, step } = scale(
     mass(min - pad, lbs),
     mass(max + pad, lbs),
@@ -177,7 +198,13 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
     } else {
       if (last && distance(last.date, p.first) > 1) flush();
       if (band.length) {
-        const quality = active[4] ? Math.round(p.quality * 4) : 4;
+        const quality = energy
+          ? active[2] && p.holding
+            ? 0
+            : 4
+          : active[4]
+            ? Math.round(p.quality * 4)
+            : 4;
         lines[quality] =
           (lines[quality] || "") +
           "M" +
@@ -213,7 +240,8 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
           ",0",
       );
     }
-    if (p.holding) holds.push("M" + (a - 3) + "," + (b - 3) + "h6v6h-6Z");
+    if (p.holding && (!energy || points.length <= 31 || !last?.holding))
+      holds.push("M" + (a - 3) + "," + (b - 3) + "h6v6h-6Z");
     last = p;
   });
   flush();
@@ -225,7 +253,12 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
     setSelected(next === selected ? null : next);
   }
   return (
-    <Pressable accessibilityLabel="Inspect weight chart" onPress={pick}>
+    <Pressable
+      accessibilityLabel={
+        energy ? "Inspect expenditure chart" : "Inspect weight chart"
+      }
+      onPress={pick}
+    >
       <View pointerEvents="none">
         <Svg width={w} height={h + 46}>
           {Array.from(
@@ -352,19 +385,26 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
     </Pressable>
   );
 }
-export function TrendChart({ rows, lbs, scaleOnly = false }) {
+export function TrendChart({ rows, lbs, scaleOnly = false, energy = false }) {
   const [period, setPeriod] = useState("All"),
     [interval, setInterval] = useState("D"),
     [menu, setMenu] = useState(false),
     [wide, setWide] = useState(false),
     [active, toggle] = useState(
-      scaleOnly ? [false, true, false, true, false] : keys.map(() => true),
+      scaleOnly
+        ? [false, true, false, true, false]
+        : energy
+          ? [true, true, true, false, false]
+          : weightKeys.map(() => true),
     ),
     [date, select] = useState(null);
   const end = rows.at(-1).date;
-  const first = rows.find((r) => r.raw != null)?.date ?? end;
-  const start = windowStart(end, period, first);
-  const earliest = windowStart(end, "All", first);
+  const first = energy
+    ? (rows.find((r) => r.value != null)?.date ?? end)
+    : (rows.find((r) => r.raw != null)?.date ?? end);
+  const start =
+    energy && period === "All" ? first : windowStart(end, period, first);
+  const earliest = energy ? first : windowStart(end, "All", first);
   const origin = earliest < start ? earliest : start;
   const zoom = useChartWindow(
     distance(origin, end) + 1,
@@ -374,13 +414,29 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
   );
   const model = useMemo(() => {
     const left = shift(origin, zoom.start);
-    return chartData(rows, period, interval, scaleOnly, {
-      start: left,
-      end: shift(left, zoom.count - 1),
-    });
-  }, [rows, period, interval, scaleOnly, origin, zoom.start, zoom.count]);
+    return chartData(
+      rows,
+      period,
+      interval,
+      scaleOnly,
+      {
+        start: left,
+        end: shift(left, zoom.count - 1),
+      },
+      energy,
+    );
+  }, [
+    rows,
+    period,
+    interval,
+    scaleOnly,
+    energy,
+    origin,
+    zoom.start,
+    zoom.count,
+  ]);
   const selected = model.points.find((p) => p.date === date);
-  const unit = lbs ? "lb" : "kg";
+  const unit = energy ? "kcal" : lbs ? "lb" : "kg";
   function stat(title, value, sign) {
     return (
       <Fill>
@@ -391,7 +447,9 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
           numberOfLines={1}
           style={{ marginTop: 5, fontWeight: "500" }}
         >
-          {num(value == null ? null : mass(value, lbs), sign)}
+          {energy && value != null
+            ? (sign && Math.round(value) > 0 ? "+" : "") + Math.round(value)
+            : num(value == null ? null : mass(value, lbs), sign)}
           <T color={C.secondary}> {unit}</T>
         </T>
       </Fill>
@@ -404,28 +462,30 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
           <Row>
             {stat(
               selected
-                ? scaleOnly
-                  ? interval === "D"
-                    ? "Scale Weight"
-                    : "Scale average"
-                  : selected.interpolated
-                    ? "Interpolated"
-                    : "Trend Weight"
+                ? energy
+                  ? selected.status
+                  : scaleOnly
+                    ? interval === "D"
+                      ? "Scale Weight"
+                      : "Scale average"
+                    : selected.interpolated
+                      ? "Interpolated"
+                      : "Trend Weight"
                 : "Average",
               selected ? selected.value : model.average,
             )}
             {stat(
-              selected
+              selected && !energy
                 ? scaleOnly
                   ? "Trend Weight"
                   : "Scale Weight"
                 : "Difference",
-              selected
+              selected && !energy
                 ? scaleOnly
                   ? selected.trend
                   : selected.raw
                 : model.difference,
-              !selected,
+              !selected || energy,
             )}
             <Tap
               label="Toggle chart scale"
@@ -455,9 +515,9 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
               : label(model.start, true) + " – " + label(model.end, true)}
           </T>
         </View>
-        <ChartTouch zoom={zoom} inset={38}>
+        <ChartTouch zoom={zoom} inset={energy ? 49 : 38}>
           <Plot
-            {...{ model, active, lbs, wide, selected, scaleOnly }}
+            {...{ model, active, lbs, wide, selected, scaleOnly, energy }}
             setSelected={(p) => select(p?.date)}
           />
         </ChartTouch>
@@ -531,10 +591,15 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
             backgroundColor: card,
           }}
         >
-          {[
-            [0, 1, 2],
-            [3, 4],
-          ].map((indices) => (
+          {(energy
+            ? rows.at(-1).status === "Imported"
+              ? [[1]]
+              : [[0, 1, 2]]
+            : [
+                [0, 1, 2],
+                [3, 4],
+              ]
+          ).map((indices) => (
             <Row
               key={indices[0]}
               gap={3}
@@ -543,6 +608,7 @@ export function TrendChart({ rows, lbs, scaleOnly = false }) {
               {indices.map((i) => (
                 <Key
                   key={i}
+                  energy={energy}
                   index={i}
                   on={active[i]}
                   toggle={() =>

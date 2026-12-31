@@ -79,13 +79,20 @@ function continuousTrend(rows) {
   }
   return chart;
 }
-function chartData(rows, period, interval, scaleOnly = false, bounds) {
+function chartData(
+  rows,
+  period,
+  interval,
+  scaleOnly = false,
+  bounds,
+  energy = false,
+) {
   const end = bounds?.end ?? rows.at(-1).date;
   const start =
     bounds?.start ??
     windowStart(end, period, rows.find((x) => x.raw != null)?.date || end);
   // Only measured dates count toward scale averages and changes.
-  const selected = (scaleOnly ? rows : continuousTrend(rows)).filter(
+  const selected = (scaleOnly || energy ? rows : continuousTrend(rows)).filter(
     (x) =>
       x.date >= start && x.date <= end && (scaleOnly ? x.raw : x.value) != null,
   );
@@ -106,6 +113,13 @@ function chartData(rows, period, interval, scaleOnly = false, bounds) {
     return {
       date: group.at(-1).date,
       first: group[0].date,
+      ...(energy
+        ? {
+            status: group.every((x) => x.status === group[0].status)
+              ? group[0].status
+              : "Mixed",
+          }
+        : {}),
       value: mean(group, field),
       trend: mean(group, "value"),
       raw: raw.length ? mean(raw, "raw") : null,

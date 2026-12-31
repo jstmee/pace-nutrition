@@ -21,11 +21,36 @@ function eta(kg, goal) {
   if ((goal.target - kg) * rate <= 0) return 0;
   return Math.ceil((7 * Math.log(goal.target / kg)) / Math.log(1 + rate / kg));
 }
+// Published 2024 equations: https://macrofactor.com/macrofactors-bmr/
+function restingEnergy(p) {
+  const { weight, height, age, lean } = p;
+  if (lean != null && (!Number.isFinite(lean) || lean <= 0 || lean > weight))
+    throw Error(
+      "Check lean mass in BMR Equation. It cannot exceed starting weight.",
+    );
+  if (p.equation === "Cunningham") {
+    if (lean == null) throw Error("Cunningham requires lean mass in kg.");
+    return 500 + 22 * lean;
+  }
+  const years = Math.min(age, 60) + 2.5 * Math.max(0, age - 60);
+  let rest;
+  if (lean != null && p.athlete === "Yes") rest = 40.4 * lean ** 0.932;
+  else if (lean != null)
+    rest = lean ** 0.7 * (50.2 + 40.5 * (weight - lean) ** 0.066) - 1.1 * years;
+  else
+    rest =
+      129.6 * weight ** 0.55 +
+      0.011 * height ** 2 -
+      1.96 * years -
+      (p.sex === "Female" ? 213.8 : 0);
+  const adjustment =
+    (p.progress === "Losing" ? 5 : 0) +
+    (p.prior && weight < 0.9 * p.prior ? 3 : 0);
+  return (rest * (100 - adjustment)) / 100;
+}
 function startBurn(p) {
   if (p.manual) return p.manual;
-  const rest =
-    10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === "Male" ? 5 : -161);
-  return Math.round(rest * p.activity);
+  return Math.round(restingEnergy(p) * p.activity);
 }
 // Guardrails for a preview, not personalized safety thresholds.
 function budget(burn, kg, goal) {
@@ -58,9 +83,10 @@ const { trend, smoothedRate } = require("./trend");
 // so a missing day never turns a two-day change into a one-day change.
 function medianRate(points) {
   const slopes = [];
+  const offsets = points.map((p) => distance(points[0].date, p.date));
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
-      const days = distance(points[i].date, points[j].date);
+      const days = offsets[j] - offsets[i];
       slopes.push(((points[j].raw - points[i].raw) * 7) / days);
     }
   }
@@ -137,41 +163,123 @@ function analyze(days, end) {
     };
   return info;
 }
-// Point-in-time estimates through yesterday. Hold the last reliable observation
-// for display only. Weekly coaching always requires fresh evidence.
-function maintenanceHistory(days, end, length = 1) {
+function fixedAt(state, date) {
+  const plan = planAt(state, date);
+  const modes = state.expenditureSettings?.modes || [];
+  const mode = [...modes].reverse().find((m) => m.date <= date);
+  if (mode && (!plan || mode.date >= plan.start)) return mode.fixed;
+  return plan?.static ? plan.burn : null;
+}
+function setMode(settings, date, fixed) {
+  return {
+    ...settings,
+    modes: [
+      ...(settings?.modes || []).filter((m) => m.date < date),
+      { date, fixed },
+    ],
+  };
+}
+// Replay earlier observations so zooming never changes the estimate.
+function maintenanceHistory(days, end, length = 1, state = null) {
+  const { initial, start } = state?.expenditureSettings || {};
   const dates = range(end, length);
-  const candidates = Object.keys(days)
-    .filter((d) => d < end && complete(days[d]))
+  const logged = Object.keys(days)
+    .filter(
+      (d) =>
+        d < end &&
+        (!start || d >= start) &&
+        complete(days[d]) &&
+        (!state || fixedAt(state, d) == null),
+    )
     .sort();
-  let last = null;
-  function update(d) {
-    const result = analyze(days, d);
-    if (!result.reason)
-      last = {
-        asOf: d,
-        burn: Math.round(result.burn),
-        logCount: result.logCount,
-        weightCount: result.weightCount,
-      };
+  const measured = [];
+  let cursor = 0,
+    last = null,
+    level = initial,
+    flux = 0;
+  function observe(i) {
+    const date = logged[i];
+    if (days[date].weight) measured.push({ date, raw: days[date].weight });
+    while (measured.length && distance(measured[0].date, date) > 27)
+      measured.shift();
+    const week = logged
+      .slice(Math.max(0, i - 6), i + 1)
+      .filter((d) => distance(d, date) < 7);
+    if (
+      week.length < 4 ||
+      measured.length < 2 ||
+      distance(measured.at(-1).date, date) >= 7
+    )
+      return;
+    const span = distance(measured[0].date, measured.at(-1).date);
+    if (span < 3) return;
+    const kg = median(measured.map((p) => p.raw));
+    // Use the longer slope to reduce transient reversals. A dense recent
+    // fortnight can nudge it by at most 0.05 kg/week in either direction.
+    const baseline = weeklyRate(measured);
+    const recent = measured.filter((p) => distance(p.date, date) < 14);
+    const rate =
+      recent.length >= 5 && distance(recent[0].date, recent.at(-1).date) >= 7
+        ? baseline + 0.25 * clamp(weeklyRate(recent) - baseline, -0.2, 0.2)
+        : baseline;
+    // Short stretches of rapid scale movement are weak evidence of tissue change.
+    const trust = Math.min(1, span / 7, measured.length / 4);
+    if (
+      !last &&
+      (span < 5 || measured.length < 3 || Math.abs(rate) > kg * 0.012)
+    )
+      return;
+    const calories = mean(week.map((d) => intake(days[d]).kcal));
+    const implied =
+      calories - (clamp(rate, -kg * 0.012, kg * 0.012) * 7700) / 7;
+    // Reject implausible initial values. Once calibrated, bound the signal
+    // symmetrically instead of dropping every strong change in one direction.
+    if (!last && (implied < 1200 || implied > 5500)) return;
+    if (level == null) level = implied;
+    else {
+      const gain = (0.08 * trust * week.length) / 7;
+      const change =
+        gain * clamp(clamp(implied, 1200, 5500) - level, -250, 250);
+      // A manual seed can be above the observation ceiling. Approach
+      // the bounded estimate gradually even on its first update.
+      level += change;
+      flux = 0.8 * flux + 0.2 * Math.abs(change);
+    }
+    last = {
+      asOf: date,
+      burn: Math.round(level),
+      flux: Math.round(flux),
+      logCount: week.length,
+      weightCount: measured.length,
+    };
   }
-  for (let i = candidates.length - 1; i >= 0 && !last; i--) {
-    if (candidates[i] < dates[0]) update(candidates[i]);
-  }
-  return dates.map((date, i) => {
-    const prev = shift(date, -1);
-    if (i && complete(days[prev])) update(prev);
-    return { date, ...last, held: !!last && last.asOf !== prev };
+  return dates.map((date) => {
+    while (cursor < logged.length && logged[cursor] < date) observe(cursor++);
+    return { date, ...last, held: !!last && last.asOf !== shift(date, -1) };
   });
 }
 function review(state, date) {
   const plan = planAt(state, date);
-  const evidence = analyze(state.days, shift(date, -1));
+  const end = shift(date, -1);
+  // Only active dynamic dates may contribute after resuming or resetting.
+  const eligible = range(end, 7).filter(
+    (d) =>
+      (!state.expenditureSettings?.start ||
+        d >= state.expenditureSettings.start) &&
+      fixedAt(state, d) == null,
+  );
+  const evidence = analyze(
+    Object.fromEntries(eligible.map((d) => [d, state.days[d]])),
+    end,
+  );
   const hold = (reason) => ({ ...evidence, reason });
   if (!plan) return hold("Set up a goal first.");
   if (state.plans.some((p) => p.start > date))
     return hold("A program is already scheduled.");
-  if (plan.static) return hold("Static expenditure is enabled.");
+  if (fixedAt(state, date) != null)
+    return hold("Static expenditure is enabled.");
+  if (state.expenditureSettings?.start > evidence.start)
+    return hold("Wait for seven days from your calculation start date.");
   if (evidence.reason) return evidence;
   if (
     distance(plan.start, date) < 7 ||
@@ -222,11 +330,14 @@ module.exports = {
   median,
   pace,
   eta,
+  restingEnergy,
   startBurn,
   budget,
   macroTargets,
   daily,
   planAt,
+  fixedAt,
+  setMode,
   trend,
   weeklyRate,
   analyze,

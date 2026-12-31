@@ -30,6 +30,8 @@ import { shift, label, distance, week, range } from "../core/dates";
 import {
   startBurn,
   maintenanceHistory,
+  fixedAt,
+  setMode,
   pace,
   budget,
   eta,
@@ -196,9 +198,10 @@ export function Strategy() {
 export function Goal({ edit }) {
   const { data, plan, today, change, home } = useApp();
   const latest = React.useMemo(
-    () => maintenanceHistory(data.days, today)[0],
-    [data.days, today],
+    () => maintenanceHistory(data.days, today, 1, data)[0],
+    [data.days, data.plans, data.expenditureSettings, today],
   );
+  const fixed = fixedAt(data, today);
   const w = trend(data.days, today, 1)[0].value || plan?.weight;
   const [step, next] = useState(edit ? 1 : 0);
   const [form, set] = useState({
@@ -207,15 +210,19 @@ export function Goal({ edit }) {
     age: plan?.age || "",
     height: plan?.height || "",
     sex: plan?.sex || "Female",
-    activity: plan?.activity || 1.4,
-    manual: plan?.manual || "",
+    activity: data.expenditureSettings?.bmr?.activity ?? plan?.activity ?? 1.4,
+    manual:
+      fixed ??
+      (!latest.burn ? data.expenditureSettings?.initial : null) ??
+      plan?.manual ??
+      "",
     target: plan?.target || "",
     rate: plan?.rate || 0.25,
     protein: plan?.protein || "",
     split: plan?.split || 60,
     custom: edit ? plan.kcal : "",
     extra: edit ? plan.offsets[5] : 0,
-    method: plan?.static ? "Static" : "Adaptive",
+    method: fixed != null ? "Static" : "Adaptive",
     eligible: !!plan,
   });
   const update = (k, v) => set((f) => ({ ...f, [k]: v }));
@@ -240,7 +247,15 @@ export function Goal({ edit }) {
       !manual && form.method === "Adaptive" && latest.burn && !latest.held;
     const burn = useHistory
       ? latest.burn
-      : startBurn({ weight, age, height, sex, activity, manual });
+      : startBurn({
+          ...data.expenditureSettings?.bmr,
+          weight,
+          age,
+          height,
+          sex,
+          activity,
+          manual,
+        });
     const target =
       mode === "Maintain"
         ? number(form.target || weight, 35, 300)
@@ -326,7 +341,19 @@ export function Goal({ edit }) {
     const days = { ...data.days };
     if (!days[today]?.weight && !w)
       days[today] = { items: [], ...days[today], weight: p.weight };
-    change({ plans: [...data.plans, p], days });
+    change({
+      plans: [...data.plans, p],
+      days,
+      ...(data.expenditureSettings?.modes?.length
+        ? {
+            expenditureSettings: setMode(
+              data.expenditureSettings,
+              today,
+              p.static ? Math.round(p.burn) : null,
+            ),
+          }
+        : {}),
+    });
     home(2);
   }
   const days = result ? eta(result.weight, result) : null;
@@ -429,7 +456,9 @@ export function Goal({ edit }) {
           />
           <Hint>
             Adaptive offers weekly proposals. Static holds your budget. Blank
-            expenditure uses the Mifflin–St Jeor estimate and selected activity.
+            expenditure uses fresh logs when available, otherwise your{" "}
+            {data.expenditureSettings?.bmr?.equation ?? "MacroFactor Equation"}{" "}
+            estimate and selected activity.
           </Hint>
           {field("manual", "Starting expenditure (optional kcal/day)")}
           {field("custom", "Budget override (optional kcal/day)")}
@@ -492,6 +521,7 @@ export function Review() {
             ...data.plans,
             {
               ...plan,
+              static: false,
               start: today,
               kcal: after,
               burn: Math.round(r.burn),
@@ -538,7 +568,11 @@ export function Review() {
                 of the first day. Pace uses smoothed weight change to estimate
                 maintenance.
               </Hint>
-              <T>Estimated expenditure · {Math.round(r.burn)} kcal</T>
+              <Hint>
+                The Expenditure chart adapts over time. This check-in uses only
+                the last seven days.
+              </Hint>
+              <T>7-day expenditure · {Math.round(r.burn)} kcal/day</T>
             </>
           )}
         </Card>

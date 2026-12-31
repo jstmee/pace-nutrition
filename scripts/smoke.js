@@ -55,6 +55,45 @@ async function main() {
       .getByRole("heading", { name: "Dashboard", exact: true })
       .waitFor();
     await screenshot("start");
+    const button = (name) =>
+      page
+        .getByLabel(name, { exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+    await click("Expenditure");
+    await click("Add starting expenditure");
+    await fill("Starting expenditure (kcal/day)", "1900");
+    await click("Save");
+    await expect("Manual");
+    await page.reload();
+    await click("Expenditure");
+    await expect("1900");
+    await click("Expenditure settings");
+    await button("Edit Calculation Mode");
+    await click("Static");
+    await fill("Static expenditure (kcal/day)", "2100");
+    await click("Save");
+    await page.reload();
+    await click("Expenditure");
+    await expect("2100");
+    await click("Expenditure settings");
+    await button("Edit Calculation Mode");
+    await click("Dynamic (Recommended)");
+    await click("Save");
+    await button("Edit Estimation Method");
+    await click("Automatic");
+    await click("Save");
+    await click("BMR Equation");
+    await click("Cunningham");
+    await fill("Lean body mass (kg)", "55");
+    await click("Save equation");
+    await expect("Cunningham");
+    await click("BMR Equation");
+    await click("MacroFactor Equation");
+    await fill("Lean body mass (kg, optional)", "");
+    await click("Save equation");
+    await page.reload();
     await click("Set up my plan");
     await click("Gain");
     await fill("Starting weight (kg)", "80");
@@ -128,8 +167,11 @@ async function main() {
     await expect("Excluded from maintenance until you finish this day.");
     await click(require("../core/dates").label("2025-05-18", true));
     await click("Dashboard");
-    await click("Maintenance");
-    await checkZoomButtons();
+    await click("Expenditure");
+    await expect("Expenditure Changes");
+    await expect("Current Strategy");
+    await click("Imported");
+    await expect("Current Expenditure");
     await click("MacroFactor history");
     await expect("Expenditure · 2500 kcal/day");
     for (let i = 0; i < 2; i++)
@@ -214,6 +256,20 @@ async function main() {
           items: [],
         };
     });
+    // A previous logging period followed by a holding interval.
+    range(shift(d, -100), 360).forEach((date, i) => {
+      snapshot.days[date] = {
+        items: [],
+        status: "complete",
+        weight: 78 + i / 180,
+        override: {
+          kcal: Math.round(2450 + 240 * Math.sin(i / 40)),
+          protein: 140,
+          fat: 80,
+          carbs: 300,
+        },
+      };
+    });
     for (const k of range(shift(d, -1), 7))
       snapshot.days[k] = {
         weight: 80,
@@ -232,6 +288,22 @@ async function main() {
     });
     await click("Confirm");
     await click("Dashboard");
+    await click("Expenditure");
+    await expect("Current Expenditure");
+    await screenshot("expenditure");
+    await checkZoomButtons();
+    await click("3M");
+    await page.getByLabel("Inspect expenditure chart").click();
+    await page.getByLabel("Chart interval", { exact: true }).first().click();
+    await click("Weekly");
+    await click("Energy balance");
+    await expect("Mean daily intake difference");
+    for (let i = 0; i < 2; i++)
+      await page
+        .getByLabel("Back", { exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
     await click("Scale Weight");
     await expect("Reading history");
     const scalePath = page

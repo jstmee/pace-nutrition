@@ -36,7 +36,7 @@ function ScaleIcon() {
     </Svg>
   );
 }
-function Spark({ values }) {
+function Spark({ values, color = purple }) {
   const min = Math.min(...values),
     max = Math.max(...values);
   const path = values
@@ -50,26 +50,30 @@ function Spark({ values }) {
     .join("");
   return (
     <Svg width={44} height={20}>
-      <Path d={path + "L43 19H1Z"} fill={purple} opacity={0.18} />
-      <Path d={path} stroke={purple} strokeWidth={2} fill="none" />
+      <Path d={path + "L43 19H1Z"} fill={color} opacity={0.18} />
+      <Path d={path} stroke={color} strokeWidth={2} fill="none" />
     </Svg>
   );
 }
-function Direction({ amount, short = false }) {
+function Direction({ amount, short = false, color = purple }) {
   if (amount == null) return <T color={dim}>--</T>;
   const Arrow =
     amount > 0 ? TrendingUp : amount < 0 ? TrendingDown : ArrowRight;
-  return <Arrow color={purple} size={short ? 15 : 21} />;
+  return <Arrow color={color} size={short ? 15 : 21} />;
 }
-function Changes({ rows, lbs, unit }) {
+export function Changes({ rows, lbs, unit, energy = false }) {
+  const color = energy ? C.red : purple;
   return (
     <View style={{ ...panel, gap: 25, paddingBottom: 23 }}>
-      <CardTitle>Weight Changes</CardTitle>
+      <CardTitle>{energy ? "Expenditure" : "Weight"} Changes</CardTitle>
       {[3, 7, 14, 30, 90].map((n) => {
         const values = rows.slice(-n - 1).map((r) => r.value);
-        const amount = values.some((x) => x == null)
-          ? null
-          : +num(mass(values.at(-1) - values[0], lbs));
+        const amount =
+          values.length !== n + 1 || values.some((x) => x == null)
+            ? null
+            : energy
+              ? Math.round(values.at(-1) - values[0])
+              : +num(mass(values.at(-1) - values[0], lbs));
         return (
           <Row key={n} gap={6}>
             <T color={dim} style={{ flex: 1 }}>
@@ -78,15 +82,17 @@ function Changes({ rows, lbs, unit }) {
             <View style={{ width: 44 }}>
               {amount != null && (
                 <ZoomSeries values={values}>
-                  {(subset) => <Spark values={subset} />}
+                  {(subset) => <Spark color={color} values={subset} />}
                 </ZoomSeries>
               )}
             </View>
             <T style={{ flex: 1.1 }} adjustsFontSizeToFit numberOfLines={1}>
-              {amount == null ? "--" : num(amount) + " " + unit}
+              {amount == null
+                ? "--"
+                : (energy ? amount : num(amount)) + " " + unit}
             </T>
             <Row gap={6} style={{ flex: 1.6 }}>
-              <Direction amount={amount} short />
+              <Direction color={color} amount={amount} short />
               <T color={dim} size={13} style={{ flex: 1 }}>
                 {amount == null
                   ? "No data"

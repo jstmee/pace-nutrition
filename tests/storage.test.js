@@ -86,3 +86,22 @@ test("failed multi-record writes roll back", () => {
   expect(load()).toEqual(prev);
   db.exec("DROP TRIGGER refuse");
 });
+
+test("upgrading pre-settings SQLite records preserves logs and restores expenditure settings", () => {
+  const prev = load();
+  const original = {
+    ...prev,
+    days: { "2026-04-03": { items: [], weight: 80 } },
+  };
+  save(original, prev);
+  expect(load().expenditureSettings).toBeNull();
+  const settings = {
+    initial: 1900,
+    start: "2026-04-03",
+    modes: [{ date: "2026-04-04", fixed: 2050 }],
+  };
+  save({ ...original, expenditureSettings: settings }, original);
+  expect(load()).toEqual({ ...original, expenditureSettings: settings });
+  save(original, load());
+  expect(load()).toEqual(original);
+});

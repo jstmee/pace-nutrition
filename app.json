@@ -2,13 +2,13 @@
   "expo": {
     "name": "Pace Nutrition",
     "slug": "pace-nutrition",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "scheme": "pacenutrition",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101113",
     "android": {
-      "versionCode": 13,
+      "versionCode": 14,
       "package": "app.pacenutrition.tracker",
       "allowBackup": false,
       "blockedPermissions": [
