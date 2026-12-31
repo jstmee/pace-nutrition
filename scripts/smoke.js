@@ -215,6 +215,17 @@ async function main() {
     await click("Dashboard");
     await click("Scale Weight");
     await expect("Reading history");
+    const scalePath = page
+      .getByLabel("Inspect weight chart")
+      .locator("path[stroke-linejoin='round']")
+      .first();
+    const pathData = await scalePath.getAttribute("d");
+    const count = Object.values(snapshot.days).filter(
+      (day) => day.weight,
+    ).length;
+    assert.equal(pathData.match(/M/g)?.length, 1);
+    assert.equal(pathData.match(/L/g)?.length, count - 1);
+    await screenshot("scale-connected");
     await click("1W");
     await expect("All years");
     const olderYear = shift(d, -910).slice(0, 4);

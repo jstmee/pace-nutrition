@@ -168,21 +168,28 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
   points.forEach((p, i) => {
     const a = x(p.date),
       b = y(p.value);
-    if (last && distance(last.date, p.first) > 1) flush();
-    if (band.length) {
-      const quality = active[4] ? Math.round(p.quality * 4) : 4;
-      lines[quality] =
-        (lines[quality] || "") +
-        "M" +
-        x(last.date) +
-        "," +
-        y(last.value) +
-        "L" +
-        a +
-        "," +
-        b;
+    // Scale points are actual observations, spaced by calendar date.
+    // Connect them across missed days without generating extra data.
+    if (scaleOnly) {
+      if (points.length > 1)
+        lines[4] = (lines[4] || "") + (i ? "L" : "M") + a + "," + b;
+    } else {
+      if (last && distance(last.date, p.first) > 1) flush();
+      if (band.length) {
+        const quality = active[4] ? Math.round(p.quality * 4) : 4;
+        lines[quality] =
+          (lines[quality] || "") +
+          "M" +
+          x(last.date) +
+          "," +
+          y(last.value) +
+          "L" +
+          a +
+          "," +
+          b;
+      }
+      band.push(p);
     }
-    band.push(p);
     if (active[3] && p.raw != null) {
       const r = points.length > 180 ? 0.85 : points.length > 50 ? 1.6 : 3;
       dots.push(
@@ -296,6 +303,7 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
                 opacity={0.45 + i * 0.1375}
                 strokeWidth={scaleOnly ? 1.5 : 2.2}
                 strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="none"
               />
             ))}
@@ -303,7 +311,8 @@ function Plot({ scaleOnly, model, lbs, active, wide, selected, setSelected }) {
             points.map(
               (p, i) =>
                 (points.length <= 31 ||
-                  ((!i || distance(points[i - 1].date, p.first) > 1) &&
+                  (!scaleOnly &&
+                    (!i || distance(points[i - 1].date, p.first) > 1) &&
                     (!points[i + 1] ||
                       distance(p.date, points[i + 1].first) > 1))) && (
                   <Circle
