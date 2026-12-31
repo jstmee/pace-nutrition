@@ -53,19 +53,7 @@ function daily(plan, date) {
 function planAt(state, date) {
   return [...state.plans].reverse().find((p) => p.start <= date) || null;
 }
-// Robust weekly medians for coaching, trailing seven-day median for the visible curve.
-function trend(days, end, length = 30) {
-  return range(end, length).map((date) => {
-    const weights = range(date, 7)
-      .map((d) => days[d]?.weight)
-      .filter(Boolean);
-    return {
-      date,
-      raw: days[date]?.weight,
-      value: weights.length ? median(weights) : null,
-    };
-  });
-}
+const { trend } = require("./trend");
 function analyze(days, end) {
   const weeks = [-14, -7, 0].map((offset) => {
     const dates = range(shift(end, offset), 7);

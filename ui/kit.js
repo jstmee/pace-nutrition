@@ -31,8 +31,11 @@ export const palette = [C.blue, C.red, C.yellow, C.green],
 export const Context = createContext(null);
 export const useApp = () => useContext(Context);
 export const round = (x) => Math.round(x * 10) / 10;
-export const fmt = (kg, lbs) =>
-  kg == null ? "—" : round(kg * (lbs ? 2.20462262 : 1)) + (lbs ? " lb" : " kg");
+export const fmt = (kg, lbs, precise = false) => {
+  if (kg == null) return "—";
+  const value = kg * (lbs ? 2.20462262 : 1);
+  return (precise ? value.toFixed(2) : round(value)) + (lbs ? " lb" : " kg");
+};
 export function T({
   children,
   size = 14,
@@ -338,8 +341,8 @@ export function Macros({ values, targets }) {
     </Row>
   );
 }
-export function Graph({ values, color = C.green, height = 88 }) {
-  const data = values.filter(Number.isFinite);
+export function Graph({ values, measurements, color = C.green, height = 88 }) {
+  const data = values.concat(measurements || []).filter(Number.isFinite);
   if (!data.length)
     return (
       <View style={{ height, justifyContent: "center" }}>
@@ -350,14 +353,14 @@ export function Graph({ values, color = C.green, height = 88 }) {
     );
   const min = Math.min(...data),
     max = Math.max(...data);
-  const pts = values.map((x, i) =>
-    x == null
+  const point = (x, i) =>
+    !Number.isFinite(x)
       ? null
       : [
           6 + (i * 288) / Math.max(1, values.length - 1),
           max === min ? 50 : 88 - (76 * (x - min)) / (max - min),
-        ],
-  );
+        ];
+  const pts = values.map(point);
   const lines = pts
     .map((p) => (p ? p.join(",") : "|"))
     .join(" ")
@@ -393,8 +396,25 @@ export function Graph({ values, color = C.green, height = 88 }) {
       )}
       {pts.map(
         (p, i) =>
-          p && <Circle key={i} cx={p[0]} cy={p[1]} r={3} fill={color} />,
+          p &&
+          (!measurements || (!pts[i - 1] && !pts[i + 1])) && (
+            <Circle key={i} cx={p[0]} cy={p[1]} r={3} fill={color} />
+          ),
       )}
+      {measurements
+        ?.map(point)
+        .map(
+          (p, i) =>
+            p && (
+              <Circle
+                key={"scale" + i}
+                cx={p[0]}
+                cy={p[1]}
+                r={values.length > 90 ? 1.3 : 2.6}
+                fill={C.green}
+              />
+            ),
+        )}
     </Svg>
   );
 }

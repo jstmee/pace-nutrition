@@ -113,7 +113,12 @@ async function main() {
     await click("Weigh in");
     await fill("Scale weight (kg)", "80.2");
     await click("Save weight");
-    await expect("80.2 kg");
+    await expect("80.20 kg");
+    await click("Weight Trend");
+    await expect("● Scale weight");
+    await expect("━ Weight trend");
+    await expect("80.20 kg");
+    await page.getByLabel("Back", { exact: true }).first().click();
     await click("More");
     const waiting = page.waitForEvent("download");
     await click("Export backup");

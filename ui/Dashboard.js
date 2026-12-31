@@ -292,9 +292,9 @@ export function Dashboard() {
           icon={Activity}
           color={C.purple}
           title="Weight Trend"
-          subtitle="7-day median"
+          subtitle="Smoothed · 14 days"
           values={curve.map((t) => t.value)}
-          value={fmt(current, data.lbs)}
+          value={fmt(current, data.lbs, true)}
           action={() => open("History")}
         />
       </Row>
@@ -305,7 +305,7 @@ export function Dashboard() {
           title="Scale Weight"
           subtitle="Last 14 days"
           values={curve.map((t) => t.raw)}
-          value={fmt(data.days[today]?.weight, data.lbs)}
+          value={fmt(data.days[today]?.weight, data.lbs, true)}
           action={() => {
             selectDate(today);
             open("Weight");
@@ -563,7 +563,7 @@ export function History() {
   const [endDate, setEndDate] = useState(null);
   const end = endDate || today;
   const length = Number(period.slice(0, -1));
-  const curve = trend(data.days, end, length);
+  const curve = trend(data.days, end, length, today);
   const readings = Object.keys(data.days)
     .filter((date) => data.days[date].weight && date <= today)
     .sort();
@@ -591,14 +591,21 @@ export function History() {
     >
       <Seg options={["7D", "30D", "90D", "365D"]} value={period} set={choose} />
       <Card>
-        <Hint>
-          {endDate ? label(end, true) : "Current trend"} · trailing 7-day median
-        </Hint>
+        <Hint>{endDate ? label(end, true) : "Current trend"}</Hint>
         <T size={32} bold>
-          {fmt(curve.at(-1).value, data.lbs)}
+          {fmt(curve.at(-1).value, data.lbs, true)}
         </T>
+        <Row>
+          <T color={C.green} size={13}>
+            ● Scale weight
+          </T>
+          <T color={C.purple} size={13}>
+            ━ Weight trend
+          </T>
+        </Row>
         <Graph
           height={180}
+          measurements={curve.map((x) => x.raw)}
           values={curve.map((x) => x.value)}
           color={C.purple}
         />
@@ -626,8 +633,8 @@ export function History() {
         </Row>
       )}
       <Hint>
-        Gaps appear after seven days without a reading. Tap a recorded day to
-        edit it.
+        New weigh-ins can refine earlier trend estimates. Long gaps break the
+        line. Tap a recorded day to edit it.
       </Hint>
       <Row>
         <Fill>
@@ -656,10 +663,10 @@ export function History() {
                 <T>{label(x.date, true)}</T>
               </Fill>
               <Fill>
-                <T>{fmt(x.raw, data.lbs)}</T>
+                <T>{fmt(x.raw, data.lbs, true)}</T>
               </Fill>
               <Fill>
-                <T color={C.purple}>{fmt(x.value, data.lbs)}</T>
+                <T color={C.purple}>{fmt(x.value, data.lbs, true)}</T>
               </Fill>
             </Row>
           </Card>
@@ -757,7 +764,7 @@ export function More() {
             if (s) {
               validate(s);
               confirm(
-                  "Turn off auto-sync and replace all local data with " +
+                "Turn off auto-sync and replace all local data with " +
                   s.foods.length +
                   " foods and " +
                   Object.keys(s.days).length +
@@ -773,15 +780,15 @@ export function More() {
           title="Erase local data"
           onPress={() =>
             confirm(
-                "Turn off auto-sync and permanently delete all entries, goals and foods on this device?",
+              "Turn off auto-sync and permanently delete all entries, goals and foods on this device?",
               () => replace(empty()),
             )
           }
         />
       </Card>
       <Hint>
-          Pace · Personal testing build. Coaching estimates are experimental.
-        This app does not diagnose or treat medical conditions.
+        Pace · Personal testing build. Coaching estimates are experimental. This
+        app does not diagnose or treat medical conditions.
       </Hint>
     </Page>
   );
