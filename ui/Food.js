@@ -46,6 +46,8 @@ import {
   repeatFoods,
   plateTotal,
 } from "../core/food";
+import { logPlate, history, searchFoods, energy } from "../core/mealTools";
+import { FoodShortcuts } from "./MealTools";
 function desc(v) {
   return [
     round(v.kcal) + " kcal",
@@ -177,6 +179,19 @@ export function Log() {
             </Btn>
           )}
         </Row>
+      )}
+      <Row>
+        <Btn style={{ flex: 1 }} small onPress={() => open("DescribeMeal")}>
+          Describe meal
+        </Btn>
+        <Btn style={{ flex: 1 }} small onPress={() => open("MealTools")}>
+          Food tools
+        </Btn>
+      </Row>
+      {data.journal?.planned?.[date] && (
+        <Btn onPress={() => open("MealTools", { initial: "Plan" })}>
+          View planned foods · {data.journal.planned[date].length}
+        </Btn>
       )}
       {canRepeat && (
         <Btn onPress={() => copy(repeatFoods(previous))}>
@@ -376,20 +391,23 @@ function readValues(v) {
   return out;
 }
 export function Library({ time, choose }) {
-  const { data, open, plate, change, setPlate, date } = useApp();
+  const { data, open, plate, change, setPlate, date, today } = useApp();
   const [query, find] = useState(""),
     [filter, set] = useState("All");
-  const list = data.foods
-    .filter(
+  const [sort, sortBy] = useState("Usual");
+  const stats = React.useMemo(
+    () => history(data.days, today),
+    [data.days, today],
+  );
+  const list = searchFoods(
+    data.foods.filter(
       (f) =>
-        (filter === "All" ||
-          (filter === "Recipes" ? f.ingredients : f.favorite)) &&
-        [f.name, f.brand, f.barcode]
-          .join(" ")
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-    )
-    .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
+        filter === "All" || (filter === "Recipes" ? f.ingredients : f.favorite),
+    ),
+    query,
+    stats.usage,
+    sort,
+  );
   return (
     <Page
       back
@@ -437,6 +455,17 @@ export function Library({ time, choose }) {
           </Btn>
         )}
       </Row>
+      {data.foods.length > 0 && (
+        <Seg
+          options={["Usual", "Recent", "Protein"]}
+          value={sort}
+          set={sortBy}
+        />
+      )}
+      {sort === "Protein" && <Hint>Sorted by protein per 100 kcal.</Hint>}
+      {!choose && !query && filter === "All" && (
+        <FoodShortcuts stats={stats} time={time} />
+      )}
       {!list.length && (
         <Card>
           <H>{data.foods.length ? "No matches" : "Your own food library"}</H>
@@ -609,7 +638,11 @@ export function Editor({
           basis,
           unit: quick || serving ? "portion" : basis === "100 g" ? "g" : "ml",
           base: quick || serving ? 1 : 100,
-          values: readValues(vals),
+          values: readValues(
+            quick && !String(vals.kcal ?? "").trim()
+              ? { ...vals, kcal: energy(vals) }
+              : vals,
+          ),
         };
     if (!quick && serving && !size) food.unit = serv.trim() || "portion";
     if (!quick && !recipeMode && size) {
@@ -728,6 +761,15 @@ export function Editor({
             />
           </Row>
           <H>Ingredients</H>
+          <Btn
+            onPress={() =>
+              open("DescribeMeal", {
+                onAdd: (items) => add((a) => [...a, ...items]),
+              })
+            }
+          >
+            Paste ingredients
+          </Btn>
           {ingredients.map((p, i) => (
             <Card key={p.id}>
               <T bold>
@@ -797,7 +839,29 @@ export function Editor({
             values={vals}
             edit={(k, x) => setVals({ ...vals, [k]: x })}
           />
-          <Hint>Label energy is stored independently from macros.</Hint>
+          <Hint>
+            {quick
+              ? "Leave energy blank to estimate kcal from protein, carbs and fat. Enter label calories to use them directly."
+              : "Label energy is stored independently from macros."}
+          </Hint>
+          <Btn
+            small
+            onPress={() => {
+              const kcal = energy(vals);
+              if (!kcal) throw Error("Enter protein, fat or carbs first.");
+              const apply = () => setVals({ ...vals, kcal });
+              if (vals.kcal)
+                confirm(
+                  "Replace label energy with " +
+                    kcal +
+                    " kcal calculated from macros?",
+                  apply,
+                );
+              else apply();
+            }}
+          >
+            Calculate kcal from macros
+          </Btn>
           {!quick &&
             Object.entries(groups).map(([g, fields]) => (
               <Card key={g}>
@@ -950,18 +1014,24 @@ function checkTime(t) {
     throw Error("Use 24-hour time, for example 08:30.");
 }
 export function Plate() {
-  const { plate, setPlate, date, log, open, day, home, targets, confirm } =
-    useApp();
+  const {
+    plate,
+    setPlate,
+    date,
+    log,
+    open,
+    data,
+    change,
+    home,
+    targets,
+    confirm,
+  } = useApp();
   const projected = plateTotal(log, plate);
   const remaining = targets ? round(targets.kcal - projected.kcal) : null;
   function commit() {
     if (!plate.length) return;
     const save = () => {
-      day(date, {
-        items: [...log.items, ...plate],
-        override: null,
-        status: "partial",
-      });
+      change(logPlate(data, date, plate));
       setPlate([]);
       home(1);
     };
@@ -1026,6 +1096,9 @@ export function Plate() {
         </Card>
       ))}
       <Btn onPress={() => open("Library", {}, true)}>+ Add another food</Btn>
+      {!!plate.length && (
+        <Btn onPress={() => open("SaveMeal")}>Save meal or plan ahead</Btn>
+      )}
       <Hint>
         Tap a portion to edit its quantity or time. The plate is temporary until
         you log it.

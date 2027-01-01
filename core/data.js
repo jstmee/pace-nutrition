@@ -4,6 +4,7 @@ const empty = () => ({
   version: 1,
   days: {},
   foods: [],
+  journal: null,
   plans: [],
   reviews: [],
   lbs: false,
@@ -50,6 +51,44 @@ function validate(s) {
       obj(s.days) &&
       [s.plans, s.foods, s.reviews].every(Array.isArray),
   );
+  if (s.journal != null) {
+    const j = s.journal;
+    const meal = (items) =>
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.every(
+        (i) =>
+          item(i) &&
+          (i.unit === i.food.unit || i.unit === i.food.serving) &&
+          /^([01]\d|2[0-3]):[0-5]\d$/.test(i.time),
+      );
+    check(
+      obj(j) &&
+        Array.isArray(j.meals) &&
+        j.meals.every(
+          (m) => obj(m) && str(m.id) && str(m.name) && meal(m.items),
+        ) &&
+        obj(j.planned) &&
+        Object.entries(j.planned).every(
+          ([d, items]) => validDay(d) && meal(items),
+        ) &&
+        num(j.goal, 0, 20000) &&
+        obj(j.water) &&
+        Object.entries(j.water).every(
+          ([d, v]) => validDay(d) && num(v, 0, 100000),
+        ) &&
+        Array.isArray(j.supplements) &&
+        j.supplements.every(
+          (x) =>
+            obj(x) &&
+            str(x.id) &&
+            str(x.name) &&
+            str(x.label) &&
+            Array.isArray(x.taken) &&
+            x.taken.every(validDay),
+        ),
+    );
+  }
   const settings = s.expenditureSettings;
   if (settings != null) {
     const profile = settings.bmr;

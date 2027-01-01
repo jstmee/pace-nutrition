@@ -49,7 +49,11 @@ import {
   NutritionHistory,
 } from "../ui/ImportData";
 import { Health } from "../ui/Health";
+import { MealTools, DescribeMeal, SaveMeal } from "../ui/MealTools";
 const screens = {
+  MealTools,
+  DescribeMeal,
+  SaveMeal,
   ImportData,
   ReferenceHistory,
   NutrientSummary,

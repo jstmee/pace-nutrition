@@ -2,6 +2,14 @@
 
 A JavaScript learning project and personal nutrition tracker for Android. Built with React Native, Expo Router, Zustand, SQLite and SVG charts. The web build is a separate local preview. Use test data until native and coaching validation is complete.
 
+## Food shortcuts
+
+Use Food Log → Describe meal to enter saved foods by name, for example `60 g oats, 250 ml milk`. Use a brand prefix for duplicate names. Check the matched amounts on the plate before logging. The same input works in the recipe editor. Quick Add estimates energy from macros when kcal is blank.
+
+The library uses up to 90 days of itemized history for usual portions, pairings and foods that fit the calories left. Plate → Save meal or plan ahead saves a snapshot or moves the plate to a separate plan. Food tools → Plan shows seven days of shopping from the selected date. Recipes appear as prepared foods. Suggestions use complete itemized days from the last 60 days and keep original portions. Logging planned items on their planned date removes just those items from the plan.
+
+Food tools → Daily tracks water and supplement checklists separately from nutrition. Insights ranks food sources over eight weeks of finished itemized days. These features work offline and use the existing JSON backup. The temporary plate does not survive a restart.
+
 ## Try it
 
 The workspace already has dependencies and an exported preview. Run these commands in PowerShell from the project directory.
